@@ -1,0 +1,74 @@
+# ==========================================
+# PetLog - Android Project .gitignore
+# ==========================================
+
+# 1. Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+
+# 2. Gradle
+.gradle/
+.kotlin/
+**/build/
+
+# 3. Local SDK Configuration
+local.properties
+
+# 4. Android Build Outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# 5. OS Generated Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 6. Log / Temporary Files
+*.log
+*.tmp
+*.hprof
+*.swp
+*~
+
+# 7. Environment Variables / API Keys
+.env
+.env.*
+!.env.example
+secrets.properties
+keystore.properties
+
+# 8. Signing Keys / Certificates
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+
+# 9. Firebase / Google Service Credentials
+firebase-service-account.json
+service-account.json
+
+# 10. Test / Coverage Outputs
+**/coverage/
+**/test-results/
+*.exec
+*.ec
+
+# ==========================================
+# Important: Keep these files in Git
+# ==========================================
+# gradlew
+# gradlew.bat
+# gradle/wrapper/gradle-wrapper.jar
+# gradle/wrapper/gradle-wrapper.properties
+# build.gradle.kts
+# settings.gradle.kts
+# gradle/libs.versions.toml
+# gradle.properties (only non-secret settings)
+# AndroidManifest.xml
+# src/
