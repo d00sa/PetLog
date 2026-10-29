@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/walkFragment">
+
+    <fragment
+        android:id="@+id/petFragment"
+        android:name="com.example.petlog.feature.pet.ui.PetFragment"
+        android:label="반려견"/>
+
+    <fragment
+        android:id="@+id/careFragment"
+        android:name="com.example.petlog.feature.care.ui.CareFragment"
+        android:label="케어"/>
+
+    <fragment
+        android:id="@+id/walkFragment"
+        android:name="com.example.petlog.feature.walk.ui.WalkFragment"
+        android:label="산책"/>
+
+    <fragment
+        android:id="@+id/diaryFragment"
+        android:name="com.example.petlog.feature.diary.ui.DiaryCalendarFragment"
+        android:label="일기"/>
+
+</navigation>

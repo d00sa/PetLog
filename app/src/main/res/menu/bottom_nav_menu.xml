@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/petFragment"
+        android:icon="@drawable/ic_pet"
+        android:title="반려견"/>
+
+    <item
+        android:id="@+id/careFragment"
+        android:icon="@drawable/ic_care"
+        android:title="케어"/>
+
+    <item
+        android:id="@+id/walkFragment"
+        android:icon="@drawable/ic_walk"
+        android:title="산책"/>
+
+    <item
+        android:id="@+id/diaryFragment"
+        android:icon="@drawable/ic_diary"
+        android:title="일기"/>
+
+</menu>
