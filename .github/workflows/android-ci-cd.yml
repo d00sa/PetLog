@@ -37,26 +37,65 @@ jobs:
         with:
           cache-provider: basic
 
-      # 4. Debug APK 빌드
+      # 4. 고정된 Debug Keystore 복원
+      - name: Restore Debug Keystore
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PETLOG_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Missing Debug Keystore secret"
+            exit 1
+          fi
+
+          mkdir -p "$HOME/.android"
+
+          printf '%s' "$KEYSTORE_BASE64" | \
+            base64 --decode > "$HOME/.android/debug.keystore"
+
+          chmod 600 "$HOME/.android/debug.keystore"
+
+          keytool -list \
+            -keystore "$HOME/.android/debug.keystore" \
+            -alias androiddebugkey \
+            -storepass android > /dev/null
+
+      # 5. Debug APK 빌드
       - name: Build Debug APK
         run: bash ./gradlew assembleDebug --no-daemon
 
-      # 5. JUnit 단위 테스트
+      # 6. JUnit 단위 테스트
       - name: Run unit tests
         run: bash ./gradlew testDebugUnitTest --no-daemon
 
-      # 6. Android Lint 검사
+      # 7. Android Lint 검사
       - name: Run Android Lint
         run: bash ./gradlew lintDebug --no-daemon
 
-      # 7. CI 성공 시 빌드된 APK 보관
-      - name: Upload Debug APK
-        if: >
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+      # 8. Node.js 설치 (main 배포 시에만)
+      - name: Set up Node.js
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/setup-node@v4
         with:
-          name: petlog-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+          node-version: '22'
+
+      # 9. Google Cloud 인증
+      - name: Authenticate to Google Cloud
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+      # 10. Firebase App Distribution 배포
+      - name: Distribute Debug APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+        run: |
+          npm install -g firebase-tools
+
+          firebase appdistribution:distribute \
+            app/build/outputs/apk/debug/app-debug.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "petlog-testers" \
+            --release-notes "Commit: $GITHUB_SHA"
