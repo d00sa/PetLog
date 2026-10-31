@@ -1,4 +1,4 @@
-name: Android CI
+name: Android CI/CD
 
 on:
   pull_request:
@@ -48,3 +48,15 @@ jobs:
       # 6. Android Lint 검사
       - name: Run Android Lint
         run: bash ./gradlew lintDebug --no-daemon
+
+      # 7. CI 성공 시 빌드된 APK 보관
+      - name: Upload Debug APK
+        if: >
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: petlog-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
