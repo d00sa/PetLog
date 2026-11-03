@@ -22,8 +22,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = localProperties.getProperty("NAVER_MAP_CLIENT_ID", "u3pus9allb")
+        manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = "u3pus9allb"
     }
 
     buildTypes {
