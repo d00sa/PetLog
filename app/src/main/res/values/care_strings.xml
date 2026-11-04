@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="care_manager_title">반려견 맞춤 케어</string>
+    <string name="care_checklist_title">오늘의 케어 체크리스트</string>
+    <string name="care_schedule_title">다가오는 케어 일정</string>
+    <string name="care_add_routine">+ 루틴 추가</string>
+    <string name="care_add_schedule">+ 일정 추가</string>
+    <string name="care_demo_notice">미리보기 · 반려견과 케어 데이터는 예시이며 입력 내용은 임시로 유지돼요.</string>
+</resources>
