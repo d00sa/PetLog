@@ -11,6 +11,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.util.Log;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -24,6 +25,10 @@ import com.naver.maps.map.MapFragment;
 import com.naver.maps.map.NaverMap;
 import com.naver.maps.map.LocationTrackingMode;
 import com.naver.maps.map.util.FusedLocationSource;
+import com.naver.maps.geometry.LatLng;
+import com.naver.maps.map.overlay.PolylineOverlay;
+
+import java.util.List;
 
 import com.example.petlog.R;
 
@@ -37,28 +42,29 @@ public class WalkFragment extends Fragment {
     // 산책 상태를 관리하는 ViewModel을 보관.
     private WalkViewModel _viewModel;
 
+    // 좌표들을 연결해서 지도 위에 표시할 선
+    private final PolylineOverlay _routeLine = new PolylineOverlay();
+
     // 알림 권한을 요청하고, 사용자가 선택한 결과를 받음.
-    private final ActivityResultLauncher<String> _notificationPermissionLauncher =
-            registerForActivityResult(
-                    new ActivityResultContracts.RequestPermission(),
-                    isGranted -> {
-                        if (isGranted) {
-                            // 사용자가 알림을 허용
-                            Toast.makeText(
-                                    requireContext(),
-                                    "산책 기록 알림을 표시할 수 있습니다.",
-                                    Toast.LENGTH_SHORT
-                            ).show();
-                        } else {
-                            // 거부해도 서비스는 실행이 되야함
-                            Toast.makeText(
-                                    requireContext(),
-                                    "알림이 꺼져 있어 알림창에 표시되지 않습니다.",
-                                    Toast.LENGTH_LONG
-                            ).show();
-                        }
-                    }
-            );
+    private final ActivityResultLauncher<String> _notificationPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            isGranted -> {
+                if (isGranted) {
+                    // 사용자가 알림을 허용
+                    Toast.makeText(
+                            requireContext(),
+                            "산책 기록 알림을 표시할 수 있습니다.",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                } else {
+                    // 거부해도 서비스는 실행이 되야함
+                    Toast.makeText(
+                            requireContext(),
+                            "알림이 꺼져 있어 알림창에 표시되지 않습니다.",
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
+            });
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -156,7 +162,7 @@ public class WalkFragment extends Fragment {
         // 현재 화면이 살아있는 동안 산책 상태의 변화를 관찰
         // 콜백 함수를 등록하여 산책 상태가 변경되면 실행되도록 함
         _viewModel.getWalking().observe(getViewLifecycleOwner(), walking -> {
-            // 값이 true일 때만 산책 중으로 판단합니다.
+            // 값이 true일 때만 산책 중으로 판단
             boolean isWalking = Boolean.TRUE.equals(walking);
             // 산책 중에는 시작 버튼 비활성화
             startButton.setEnabled(!isWalking);
@@ -164,10 +170,14 @@ public class WalkFragment extends Fragment {
             stopButton.setEnabled(isWalking);
         });
 
+        // 좌표 목록이 변경되면 실행
+        _viewModel.getRoute().observe(getViewLifecycleOwner(), route -> {
+            //경로선 다시 그리기
+            drawRoute(route);
+        });
+
         //자식인 지도 fragment 가져오기
-        MapFragment mapFragment = (MapFragment)
-                getChildFragmentManager()
-                        .findFragmentById(R.id.walk_map);
+        MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map);
 
         if (mapFragment != null) {
             //비동기로 가져오도록 설정
@@ -175,7 +185,7 @@ public class WalkFragment extends Fragment {
                 //기다리는 동안 산책 화면이 제거됐는지 확인
                 if (getView() == null)
                     return;
-
+                //네이버 지도 객체 할당
                 _naverMap = map;
                 // 지도에 위치 정보를 공급
                 map.setLocationSource(_locationSource);
@@ -183,12 +193,27 @@ public class WalkFragment extends Fragment {
                 map.getUiSettings().setLocationButtonEnabled(true);
                 // 현재 위치를 표시하고 카메라도 따라 이동
                 map.setLocationTrackingMode(LocationTrackingMode.Follow);
+
+                // 드래그 후 지도 이동이 끝나면 현재 위치 따라가기를 다시 활성화
+                map.addOnCameraIdleListener(() -> {
+                    if (map.getLocationTrackingMode() == LocationTrackingMode.NoFollow) {
+                        map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                    }
+                });
+
+                // 선 두께를 10픽셀로 설정
+                _routeLine.setWidth(10);
+                //지도 준비 전에 받은 좌표나, 화면 재진입 전 수집된 좌표도 표시
+                drawRoute(_viewModel.getRoute().getValue());
             });
         }
     }
 
     @Override
     public void onDestroyView() {
+        //이전 지도에 연결된 선을 분리
+        _routeLine.setMap(null);
+
         if (_naverMap != null) {
             //지도 객체 할당 해제
             _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
@@ -212,5 +237,23 @@ public class WalkFragment extends Fragment {
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    /******************************************************  Private ******************************************************/
+    // 전달받은 좌표 목록으로 경로선을 갱신
+    private void drawRoute(List<LatLng> route) {
+        if (_naverMap == null)
+            return;
+
+        // 좌표 목록이 없거나 좌표가 1개라면
+        if (route == null || route.size() < 2) {
+            _routeLine.setMap(null);
+            return;
+        }
+
+        // 좌표를 이동 순서대로 연결
+        _routeLine.setCoords(route);
+        // 선을 현재 지도에 표시
+        _routeLine.setMap(_naverMap);
     }
 }
