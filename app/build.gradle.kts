@@ -43,7 +43,20 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = "u3pus9allb"
+        manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = localProps.getProperty("NAVER_MAP_CLIENT_ID", "u3pus9allb")
+
+        // BuildConfig 값은 APK에 포함되므로 Supabase의 공개 키 형식만 허용합니다.
+        require(publishableKey.isEmpty() || publishableKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {
+            "SUPABASE_PUBLISHABLE_KEY must be a Supabase publishable key."
+        }
+        require(googleClientId.isEmpty() || googleClientId.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
+            "GOOGLE_WEB_CLIENT_ID must be a Google OAuth client ID."
+        }
+
+        buildConfigField("String", "SUPABASE_URL", javaString(supabaseUrl))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", javaString(publishableKey))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", javaString(googleClientId))
+        buildConfigField("boolean", "LOCAL_PREVIEW", "false")
     }
 
     buildTypes {
