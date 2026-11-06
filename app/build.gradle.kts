@@ -1,7 +1,13 @@
+import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
 }
 
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use {
+        load(it)
+    }
+}
 android {
     namespace = "com.example.petlog"
     compileSdk {
@@ -16,6 +22,8 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = localProperties.getProperty("NAVER_MAP_CLIENT_ID", "u3pus9allb")
     }
 
     buildTypes {
@@ -41,6 +49,6 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
     implementation("androidx.navigation:navigation-fragment:2.9.6")
     implementation("androidx.navigation:navigation-ui:2.9.6")
-    implementation("com.google.android.material:material:1.13.0")
-
+    implementation("com.naver.maps:map-sdk:3.24.0")
+    implementation("com.google.android.gms:play-services-location:21.0.1")
 }
