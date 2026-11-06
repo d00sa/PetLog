@@ -105,6 +105,8 @@ public class WalkTrackingService extends Service {
                 return START_NOT_STICKY;
             //새 산책이므로 이전 경로를 삭제
             WalkRepository.getInstance().clearRoute();
+            // 새 산책의 실제 시작 시각과 경과 시간 계산 기준을 기록
+            WalkRepository.getInstance().startTimeRecording();
             //이번 Service에서 초기화와 수집 요청을 시작했음을 기억
             _trackingStarted = true;
 
@@ -147,6 +149,10 @@ public class WalkTrackingService extends Service {
     // Service가 정상적으로 종료될 때 실행
     @Override
     public void onDestroy() {
+        // 실제로 산책을 시작한 Service일 때만 산책 시간을 확정
+        if (_trackingStarted)
+            WalkRepository.getInstance().stopTimeRecording();
+
         // 등록한 콜백을 해제해 위치 수집을 중단
         _locationClient.removeLocationUpdates(_locationCallback);
 

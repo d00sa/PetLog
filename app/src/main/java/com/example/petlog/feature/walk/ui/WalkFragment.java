@@ -5,12 +5,15 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.widget.Toast;
+import android.widget.TextView;
+import android.widget.Button;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.util.Log;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -28,12 +31,19 @@ import com.naver.maps.map.util.FusedLocationSource;
 import com.naver.maps.geometry.LatLng;
 import com.naver.maps.map.overlay.PolylineOverlay;
 
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import com.example.petlog.R;
 
 public class WalkFragment extends Fragment {
 
+    /****************************************************** Variable ******************************************************/
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1000;
     //사용자 현재 위치를 가져오는 객체
     private FusedLocationSource _locationSource;
@@ -66,6 +76,43 @@ public class WalkFragment extends Fragment {
                 }
             });
 
+    // 경과 시간을 표시할 화면 요소입니다.
+    private TextView _elapsedTimeText;
+
+    // 화면 갱신 작업을 메인 스레드에 예약
+    private final Handler _timeHandler = new Handler(Looper.getMainLooper());
+
+    // 경과 시간을 읽어 표시, 다음 갱신을 예약
+    private final Runnable _updateElapsedTime = new Runnable() {
+        @Override
+        public void run() {
+            // 화면이 제거됐다면 갱신X
+            if (_elapsedTimeText == null)
+                return;
+
+            // 실제 경과 시간을 읽음
+            long totalSeconds = _viewModel.getElapsedMillis() / 1000L;
+
+            long hours = totalSeconds / 3600;
+            long minutes = (totalSeconds % 3600) / 60;
+            long seconds = totalSeconds % 60;
+
+            // 시:분:초 형식으로 표시
+            _elapsedTimeText.setText(String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d:%02d",
+                    hours, minutes, seconds
+            ));
+
+            //1초 뒤에 이 작업을 다시 실행
+            _timeHandler.postDelayed(this, 1000L);
+        }
+    };
+
+    // 화면이 제거될 때 선택 창도 정리하기 위해 보관
+    private AlertDialog _summaryDialog;
+
+    /****************************************************** Life Cycle ******************************************************/
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -97,6 +144,7 @@ public class WalkFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
+        _elapsedTimeText = view.findViewById(R.id.tv_elapsed_time);
         Button startButton = view.findViewById(R.id.btn_start_walk);
         Button stopButton = view.findViewById(R.id.btn_stop_walk);
 
@@ -176,6 +224,57 @@ public class WalkFragment extends Fragment {
             drawRoute(route);
         });
 
+        // 산책이 종료되어 완료 기록이 만들어지면 실행
+        _viewModel.getCompletedRecord().observe(getViewLifecycleOwner(), record -> {
+            if (record == null)
+                return;
+
+            // 이미 선택 창이 열려 있다면 중복으로 띄우지 않는다
+            if (_summaryDialog != null && _summaryDialog.isShowing())
+                return;
+
+            // 시작·종료 시각을 기기 설정에 맞는 날짜·시간 문자열로 변경
+            DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+
+            // 최종 경과 시간을 시·분·초로 나눔
+            long totalSeconds = record.getElapsedMillis() / 1000L;
+
+            String message = String.format(
+                    Locale.getDefault(),
+                    "시작: %s\n종료: %s\n산책 시간: %02d:%02d:%02d\n\n기록을 저장할까요?",
+                    dateFormat.format(new Date(record.getStartedAtMillis())),
+                    dateFormat.format(new Date(record.getEndedAtMillis())),
+                    totalSeconds / 3600,
+                    (totalSeconds % 3600) / 60,
+                    totalSeconds % 60
+            );
+
+            // 요약과 저장 여부 선택 버튼을 표시
+            _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("산책 완료")
+                    .setMessage(message)
+                    // 클릭 동작은 창을 띄운 다음 별도로 연결
+                    .setPositiveButton("저장", null)
+                    .setNegativeButton("저장 안 함", (dialog, which) -> {
+                        // 임시 완료 기록을 비움, 선택 창은 버튼 클릭 후 자동으로 닫힌다
+                        _viewModel.discardCompletedRecord();
+                    })
+                    .setCancelable(false)
+                    .show();
+
+            // 저장 요청만 전달하고, 창을 닫을지는 저장 결과로 결정
+            _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> _viewModel.saveCompletedRecord());
+
+            // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
+            renderSaveState(_viewModel.getSaveState().getValue());
+        });
+
+        // 저장 상태가 바뀔 때마다 창과 버튼을 갱신
+        _viewModel.getSaveState().observe(getViewLifecycleOwner(), state -> {
+            renderSaveState(state);
+        });
+
         //자식인 지도 fragment 가져오기
         MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map);
 
@@ -210,7 +309,32 @@ public class WalkFragment extends Fragment {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+
+        //화면이 보이면 즉시 표시, 이후 1초마다 갱신
+        _timeHandler.post(_updateElapsedTime);
+    }
+
+    @Override
+    public void onStop() {
+        // 화면이 보이지 않으면 화면 갱신 예약 취소
+        _timeHandler.removeCallbacks(_updateElapsedTime);
+
+        super.onStop();
+    }
+
+    @Override
     public void onDestroyView() {
+        // 제거되는 화면에 선택 창이 남지 않도록 닫고 참조를 해제
+        if (_summaryDialog != null) {
+            _summaryDialog.dismiss();
+            _summaryDialog = null;
+        }
+
+        // 제거된 TextView를 계속 참조하지 않도록 해제
+        _elapsedTimeText = null;
+
         //이전 지도에 연결된 선을 분리
         _routeLine.setMap(null);
 
@@ -255,5 +379,42 @@ public class WalkFragment extends Fragment {
         _routeLine.setCoords(route);
         // 선을 현재 지도에 표시
         _routeLine.setMap(_naverMap);
+    }
+
+    // 저장 상태에 따라 선택 창과 버튼을 갱신
+    private void renderSaveState(WalkRepository.SaveState state) {
+        if (state == null)
+            return;
+
+        if (state == WalkRepository.SaveState.SUCCESS) {
+            // 실제 저장에 성공했을 때만 창을 닫음
+            if (_summaryDialog != null) {
+                _summaryDialog.dismiss();
+                _summaryDialog = null;
+            }
+
+            // 처리한 임시 기록을 비워 같은 창이 다시 뜨지 않게 함
+            _viewModel.discardCompletedRecord();
+            return;
+        }
+
+        // 표시 중인 창이 없다면 화면 요소를 변경하지 않음
+        if (_summaryDialog == null || !_summaryDialog.isShowing())
+            return;
+
+        boolean saving = state == WalkRepository.SaveState.SAVING;
+
+        // 저장 중에는 중복 저장과 '저장 안 함' 선택을 막음
+        _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!saving);
+        _summaryDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!saving);
+
+        if (saving) {
+            _summaryDialog.setTitle("저장 중입니다");
+        } else if (state == WalkRepository.SaveState.ERROR) {
+            // 요약과 임시 기록은 유지하므로 다시 저장을 시도할 수 있습니다.
+            _summaryDialog.setTitle("저장 실패: 다시 시도해 주세요");
+        } else {
+            _summaryDialog.setTitle("산책 완료");
+        }
     }
 }
