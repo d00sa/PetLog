@@ -18,6 +18,11 @@ jobs:
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+    # 배포 APK에만 공개 인증 설정을 주입합니다. PR과 수동 검증은 설정 없이 실행합니다.
+    env:
+      GOOGLE_WEB_CLIENT_ID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GOOGLE_WEB_CLIENT_ID || '' }}
+      SUPABASE_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SUPABASE_URL || '' }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SUPABASE_PUBLISHABLE_KEY || '' }}
 
     steps:
       # 1. GitHub 저장소 코드 가져오기
@@ -62,7 +67,21 @@ jobs:
 
       # 5. Debug APK 빌드
       - name: Build Debug APK
-        run: bash ./gradlew assembleDebug --no-daemon
+        run: |
+          # 미리보기용 APK가 main 배포에 올라가지 않도록 빌드 전에 설정을 확인합니다.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            for name in GOOGLE_WEB_CLIENT_ID SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+              if [[ -z "${!name//[[:space:]]/}" ]]; then
+                echo "::error::Set $name in GitHub Actions Variables before deploying."
+                exit 1
+              fi
+            done
+            if [[ "$SUPABASE_URL" != https://* ]]; then
+              echo "::error::SUPABASE_URL must use HTTPS."
+              exit 1
+            fi
+          fi
+          bash ./gradlew assembleDebug --no-daemon
 
       # 6. JUnit 단위 테스트
       - name: Run unit tests

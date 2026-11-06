@@ -9,7 +9,7 @@ PetLog는 반려견의 프로필, 케어 일정, 산책 기록, 사진 일기를
 ## 1. 주요 기능
 
 ### 🐶 반려견 프로필
-- 이메일 기반 회원가입 및 로그인
+- Google 계정으로 회원가입 및 로그인
 - 반려견 프로필 등록, 조회, 수정
 - 반려견 사진 및 기본 정보 관리
 
@@ -122,17 +122,57 @@ GitHub Issues와 Pull Request를 중심으로 작업을 관리합니다.
 4. 에뮬레이터 또는 실제 Android 기기 연결
 5. 앱 빌드 및 실행
 
-Supabase 및 Google Maps 관련 환경 설정은 해당 기능 연동 시 추가할 예정입니다.
+팀원은 Google Cloud, Supabase, Firebase 설정 없이 위 단계로 시작할 수 있습니다. 공개 로그인 설정을 넣지 않은 디버그 앱에서 **로컬 미리보기 열기**를 누르면 Pet, Care, Walk, Diary 탭으로 이동합니다. 각 기능에 추가한 테스트 데이터로 화면을 확인할 수 있으며, 배포 앱에는 이 진입 경로가 없습니다.
 
-API 키 및 인증 정보는 Git 저장소에 직접 커밋하지 않습니다.
+### Google 로그인 설정 (프로젝트 관리자)
+
+1. Google Cloud에서 OAuth 웹 애플리케이션 클라이언트를 만들고, Android 클라이언트에 앱 패키지 `com.example.petlog`와 설치할 빌드의 서명 SHA-1을 등록합니다. SHA-1은 `gradlew :app:signingReport`에서 확인할 수 있습니다.
+2. Supabase Auth의 Google 제공업체를 활성화하고 Google **웹** 클라이언트 ID와 클라이언트 보안 비밀을 등록합니다. Google Cloud 웹 클라이언트의 승인된 리디렉션 URI에는 Supabase 대시보드에 표시된 콜백 URL을 추가합니다. 여러 클라이언트 ID를 등록할 경우 웹 클라이언트 ID를 맨 앞에 둡니다.
+3. 관리자가 로컬에서 실제 로그인을 검증할 때는 프로젝트 루트의 `local.properties`에 아래 값을 추가합니다. 배포용 GitHub Actions에서는 같은 이름으로 저장소 **Variables**를 설정합니다. 로컬 빌드에서 환경변수에 값이 있으면 해당 값을 우선 사용합니다.
+
+```properties
+GOOGLE_WEB_CLIENT_ID=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
+```
+
+앱은 `sb_publishable_` 키만 받습니다. 세 공개 값이 모두 비어 있으면 디버그 앱에 로컬 미리보기가 표시됩니다. 일부 값만 입력한 경우에는 인증 설정 안내를 표시합니다.
+
+로그인 버튼은 [Google에서 제공하는 Android용 이미지](https://developers.google.com/identity/branding-guidelines)를 사용합니다.
+
+### 기능 Repository 개발
+
+Supabase 테이블과 RLS 정책이 준비되어 있으므로 기능별 Repository는 실제 DB에 연결해 개발합니다.
+
+1. 팀에서 공유한 공개 설정 3개를 각자의 `local.properties`에 넣습니다. 로컬 APK에서 Google 로그인을 테스트할 때는 관리자에게 해당 APK의 Debug SHA-1 등록을 요청합니다.
+2. 담당 기능의 테이블명과 컬럼에 맞춰 Java 모델과 Retrofit 인터페이스를 정의합니다. 예를 들어 테이블명이 `walks`이면 `WalkApi`의 조회 경로는 `@GET("rest/v1/walks")`입니다.
+3. 로그인 후 `WalkRepository`에서 아래처럼 API를 만들고 비동기로 호출합니다.
+
+```java
+WalkApi api = new AuthRepository(context.getApplicationContext())
+        .createAuthenticatedService(WalkApi.class);
+```
+
+공통 클라이언트가 Publishable Key와 로그인한 사용자의 액세스 토큰을 붙이고, 요청 전에 만료된 세션을 갱신합니다. 조회·추가·수정·삭제 권한은 해당 테이블에 설정된 RLS 정책을 따릅니다. 기능별 Repository는 `AuthRepository.SignInRequiredException`을 로그인 필요 상태로 전달하고 HTTP 오류와 네트워크 실패를 별도로 처리합니다.
+
+### Firebase App Distribution 배포
+
+PR과 수동 실행에서는 서버 설정 없이 디버그 빌드, 단위 테스트, Lint를 실행합니다. `main` 배포는 기존 `PETLOG_DEBUG_KEYSTORE_BASE64`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `FIREBASE_APP_ID`와 `petlog-testers` 그룹을 사용합니다. 기존 고정 Debug 키로 서명한 APK에 공개 로그인 설정을 넣어 Firebase에 올립니다.
+
+Google 로그인을 배포에 연결할 때 관리자가 추가할 설정은 두 가지입니다.
+
+1. GitHub 저장소 **Variables**에 `GOOGLE_WEB_CLIENT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 등록합니다. 값이 빠지면 워크플로가 업로드 전에 실패합니다.
+2. 기존 배포용 Debug 키스토어의 SHA-1을 Google Cloud에서 `com.example.petlog`의 Android OAuth 클라이언트로 등록합니다. 이 SHA-1은 기존 Firebase APK의 서명 인증서에서도 확인할 수 있습니다.
+
+팀원은 Firebase App Tester에서 APK를 설치하고 자신의 Google 계정으로 로그인해 실제 연동을 테스트할 수 있습니다. Google Cloud나 Supabase 콘솔 권한은 필요 없습니다.
 
 ## 7. 개발 현황
 
 **현재 단계: 프로젝트 초기 설정**
 
-- [ ] Android 프로젝트 생성 및 초기 빌드 확인
-- [ ] 공통 화면 및 내비게이션 구성
-- [ ] Supabase 연동
+- [x] Android 프로젝트 생성 및 초기 빌드 확인
+- [x] 공통 화면 및 내비게이션 구성
+- [x] Supabase 연동
 - [ ] 반려견 프로필 및 사용자 인증
 - [ ] 케어 일정 및 알림
 - [ ] GPS 산책 기록
