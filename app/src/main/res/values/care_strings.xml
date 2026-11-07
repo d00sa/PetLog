@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="care_manager_title">반려견 맞춤 케어</string>
+    <string name="care_checklist_title">오늘의 케어 체크리스트</string>
+    <string name="care_schedule_title">다가오는 케어 일정</string>
+    <string name="care_add_routine">+ 루틴 추가</string>
+    <string name="care_add_schedule">+ 일정 추가</string>
+    <string name="care_demo_notice">로그인한 반려견의 루틴, 완료 기록, 날짜 지정 일정은 서버에 저장돼요. 주간 목표는 월요일부터, 월간 목표는 매월 1일부터 집계해요.</string>
+</resources>

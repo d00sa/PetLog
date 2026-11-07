@@ -1,0 +1,213 @@
+package com.example.petlog.feature.care.ui;
+
+import android.app.Application;
+import androidx.lifecycle.AndroidViewModel;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import com.example.petlog.feature.auth.data.AuthRepository;
+import com.example.petlog.feature.care.data.CareScheduleRepository;
+import com.example.petlog.feature.care.data.CareScheduleRepository.PetRow;
+import com.example.petlog.feature.care.data.CareScheduleRepository.ScheduleRow;
+import com.example.petlog.feature.care.data.CareRoutineRepository;
+import com.example.petlog.feature.care.data.CareRoutineRepository.RoutineRow;
+import com.example.petlog.feature.care.data.CareRoutineRepository.RecordRow;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CareScheduleViewModel extends AndroidViewModel {
+    static final class State {
+        final List<PetRow> pets;
+        final List<ScheduleRow> schedules;
+        final List<RoutineRow> routines;
+        final List<RecordRow> records;
+        final String petId;
+        final boolean busy;
+        final String error;
+        final String savedId;
+
+        State(List<PetRow> pets, List<ScheduleRow> schedules, List<RoutineRow> routines,
+              List<RecordRow> records, String petId, boolean busy, String error, String savedId) {
+            this.pets = Collections.unmodifiableList(new ArrayList<>(pets));
+            this.schedules = Collections.unmodifiableList(new ArrayList<>(schedules));
+            this.routines = Collections.unmodifiableList(new ArrayList<>(routines));
+            this.records = Collections.unmodifiableList(new ArrayList<>(records));
+            this.petId = petId;
+            this.busy = busy;
+            this.error = error;
+            this.savedId = savedId;
+        }
+
+        State status(boolean busy, String error, String savedId) {
+            return new State(pets, schedules, routines, records, petId, busy, error, savedId);
+        }
+    }
+
+    private static final class PendingCompletion {
+        final String id = UUID.randomUUID().toString();
+        final LocalDate date = LocalDate.now();
+    }
+
+    private interface Write {
+        void run() throws IOException;
+    }
+
+    private final MutableLiveData<State> state = new MutableLiveData<>(
+            new State(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                    Collections.emptyList(), null, false, null, null));
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Map<String, PendingCompletion> pendingCompletions = new HashMap<>();
+
+    public CareScheduleViewModel(Application application) {
+        super(application);
+    }
+
+    LiveData<State> state() {
+        return state;
+    }
+
+    void refresh(String requestedPet) {
+        State current = state.getValue();
+        if (current.busy) return;
+        state.setValue(current.status(true, null, null));
+        worker.execute(() -> {
+            try {
+                List<PetRow> pets = schedules().pets();
+                String selected = null;
+                for (PetRow pet : pets) {
+                    if (pet.id.equals(requestedPet)) selected = pet.id;
+                }
+                if (selected == null && !pets.isEmpty()) selected = pets.get(0).id;
+                publish(load(pets, selected));
+            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
+                publish(current.status(false, message(error), null));
+            }
+        });
+    }
+
+    void createTestPet() {
+        State current = state.getValue();
+        if (current.busy) return;
+        state.setValue(current.status(true, null, null));
+        worker.execute(() -> {
+            try {
+                PetRow pet = schedules().ensureTestPet();
+                publish(load(schedules().pets(), pet.id));
+            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
+                publish(current.status(false, message(error), null));
+            }
+        });
+    }
+
+    void add(String id, String petId, String category, String title, String notes, LocalDate date) {
+        write(petId, id, () -> schedules().addSchedule(id, petId, category, title, notes, date));
+    }
+
+    void addRoutine(String id, String petId, String category, String title,
+                    String notes, String period, int target) {
+        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target));
+    }
+
+    void complete(String routineId) {
+        State current = state.getValue();
+        if (current.busy || current.petId == null) return;
+        PendingCompletion pending = pendingCompletions.get(routineId);
+        if (pending == null || !pending.date.equals(LocalDate.now())) {
+            pending = new PendingCompletion();
+            pendingCompletions.put(routineId, pending);
+        }
+        PendingCompletion request = pending;
+        write(current.petId, request.id,
+                () -> routines().complete(request.id, routineId, request.date));
+    }
+
+    void undo(String routineId) {
+        State current = state.getValue();
+        for (RecordRow record : current.records) {
+            if (routineId.equals(record.routineId) && record.date().equals(LocalDate.now())) {
+                write(current.petId, record.id, () -> routines().undo(record.id, routineId));
+                return;
+            }
+        }
+    }
+
+    private void write(String petId, String savedId, Write operation) {
+        State current = state.getValue();
+        if (current.busy || petId == null || !petId.equals(current.petId)) return;
+        state.setValue(current.status(true, null, null));
+        worker.execute(() -> {
+            try {
+                operation.run();
+                State next;
+                try {
+                    next = load(current.pets, petId).status(false, null, savedId);
+                } catch (IOException error) {
+                    next = current.status(false,
+                            "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
+                }
+                publish(next);
+            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
+                publish(current.status(false, message(error), null));
+            }
+        });
+    }
+
+    private State load(List<PetRow> pets, String petId) throws IOException {
+        if (petId == null) {
+            return new State(pets, Collections.emptyList(), Collections.emptyList(),
+                    Collections.emptyList(), null, false, null, null);
+        }
+        return new State(pets, schedules().schedules(petId), routines().routines(petId),
+                routines().records(petId, LocalDate.now()), petId, false, null, null);
+    }
+
+    private CareScheduleRepository schedules() {
+        return new CareScheduleRepository(getApplication());
+    }
+
+    private CareRoutineRepository routines() {
+        return new CareRoutineRepository(getApplication());
+    }
+
+    private void publish(State next) {
+        main.post(() -> {
+            // 서버에서 확인한 수행 ID만 재시도 목록에서 제거합니다.
+            for (RecordRow record : next.records) {
+                PendingCompletion pending = pendingCompletions.get(record.routineId);
+                if (pending != null && pending.id.equals(record.id)) {
+                    pendingCompletions.remove(record.routineId);
+                }
+            }
+            state.setValue(next);
+        });
+    }
+
+    private static String message(Exception error) {
+        if (error instanceof AuthRepository.SignInRequiredException) {
+            return "Google 로그인 후 다시 시도해 주세요.";
+        }
+        if (error instanceof CareScheduleRepository.DatabaseException) {
+            CareScheduleRepository.DatabaseException failure =
+                    (CareScheduleRepository.DatabaseException) error;
+            if ("P0001".equals(failure.code)) {
+                return "목표 횟수가 이미 채워졌어요. 새로고침해서 최신 기록을 확인해 주세요.";
+            }
+            return "요청에 실패했어요. HTTP " + failure.status + " / " + failure.code
+                    + " · 입력값 또는 접근 권한을 확인해 주세요.";
+        }
+        return "연결 또는 저장 확인에 실패했어요. 같은 폼에서 다시 시도하거나 새로고침해 주세요.";
+    }
+
+    @Override
+    protected void onCleared() {
+        worker.shutdownNow();
+    }
+}

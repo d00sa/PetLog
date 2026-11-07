@@ -1,0 +1,157 @@
+package com.example.petlog.feature.care.data;
+
+import android.content.Context;
+import com.example.petlog.feature.auth.data.AuthRepository;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.annotations.SerializedName;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import okhttp3.ResponseBody;
+import retrofit2.Call;
+import retrofit2.Response;
+
+/** 동기 메서드이므로 ViewModel의 작업 스레드에서 호출합니다. */
+public final class CareScheduleRepository {
+    public static final String TEST_PET_NAME = "케어 연동 테스트견";
+
+    public static final class PetRow {
+        public String id;
+        public String name;
+        @SerializedName("owner_id") public String ownerId;
+        public String species;
+    }
+
+    public static final class ScheduleRow {
+        public String id;
+        @SerializedName("pet_id") public String petId;
+        public String category;
+        public String title;
+        public String notes;
+        @SerializedName("scheduled_at") public String scheduledAt;
+        @SerializedName("completed_at") public String completedAt;
+
+        public LocalDate date() {
+            return OffsetDateTime.parse(scheduledAt).atZoneSameInstant(ZoneId.systemDefault())
+                    .toLocalDate();
+        }
+    }
+
+    public static final class DatabaseException extends IOException {
+        public final int status;
+        public final String code;
+
+        DatabaseException(int status, String code) {
+            super("Database request failed (HTTP " + status + ", " + code + ")");
+            this.status = status;
+            this.code = code;
+        }
+    }
+
+    private final CareScheduleApi api;
+
+    public CareScheduleRepository(Context context) {
+        api = new AuthRepository(context.getApplicationContext())
+                .createAuthenticatedService(CareScheduleApi.class);
+    }
+
+    public List<PetRow> pets() throws IOException {
+        return execute(api.pets("eq." + userId()));
+    }
+
+    private String userId() throws IOException {
+        JsonObject user = execute(api.user());
+        if (!user.has("id")) throw new IOException("User ID is missing");
+        return requireUuid(user.get("id").getAsString());
+    }
+
+    public PetRow ensureTestPet() throws IOException {
+        // 테스트 반려견 생성은 화면의 명시적인 버튼이나 opt-in 테스트에서만 호출합니다.
+        List<PetRow> owned = pets();
+        for (PetRow pet : owned) {
+            if (TEST_PET_NAME.equals(pet.name)) return pet;
+        }
+        String owner = userId();
+        JsonObject body = new JsonObject();
+        body.addProperty("id", UUID.randomUUID().toString());
+        body.addProperty("owner_id", owner);
+        body.addProperty("name", TEST_PET_NAME);
+        body.addProperty("species", "dog");
+        List<PetRow> created = execute(api.createPet(body));
+        if (created.size() != 1) throw new IOException("Created pet is unavailable");
+        return created.get(0);
+    }
+
+    public List<ScheduleRow> schedules(String petId) throws IOException {
+        return execute(api.schedules("eq." + requireUuid(petId), null));
+    }
+
+    public ScheduleRow addSchedule(String id, String petId, String category, String title,
+                                   String notes, LocalDate date) throws IOException {
+        requireUuid(id);
+        requireUuid(petId);
+        if (title.trim().isEmpty() || date == null) throw new IllegalArgumentException("Invalid schedule");
+        String scheduledAt = date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime().toString();
+        JsonObject body = new JsonObject();
+        body.addProperty("id", id);
+        body.addProperty("pet_id", petId);
+        body.addProperty("category", category);
+        body.addProperty("title", title.trim());
+        body.addProperty("notes", notes);
+        body.addProperty("scheduled_at", scheduledAt);
+        try {
+            List<ScheduleRow> created = execute(api.createSchedule(body));
+            if (created.size() != 1) throw new IOException("Created schedule is unavailable");
+        } catch (DatabaseException error) {
+            // 같은 폼에서 네트워크 오류 후 재시도해도 동일 UUID로 중복 생성을 막습니다.
+            if (!"23505".equals(error.code)) throw error;
+        }
+        List<ScheduleRow> saved = execute(api.schedules("eq." + petId, "eq." + id));
+        if (saved.size() != 1) throw new IOException("Saved schedule could not be read");
+        ScheduleRow row = saved.get(0);
+        if (!petId.equals(row.petId) || !title.trim().equals(row.title)
+                || !category.equals(row.category) || !Objects.equals(notes, row.notes)
+                || !date.equals(row.date())) {
+            throw new IOException("Saved schedule does not match the request");
+        }
+        return row;
+    }
+
+    /** 이 메서드는 이 기능에서 생성한 테스트 일정 정리에 사용합니다. */
+    public void deleteTestSchedule(String id, String petId) throws IOException {
+        try (ResponseBody ignored = execute(api.deleteSchedule(
+                "eq." + requireUuid(id), "eq." + requireUuid(petId)))) {
+            // 응답 본문 없음
+        }
+    }
+
+    static String requireUuid(String value) {
+        return UUID.fromString(value).toString();
+    }
+
+    static <T> T execute(Call<T> call) throws IOException {
+        Response<T> response = call.execute();
+        if (!response.isSuccessful()) {
+            String code = "unknown";
+            try (ResponseBody error = response.errorBody()) {
+                if (error != null) {
+                    try {
+                        JsonObject json = JsonParser.parseString(error.string()).getAsJsonObject();
+                        if (json.has("code")) code = json.get("code").getAsString();
+                    } catch (RuntimeException ignored) {
+                        // 사용자 데이터가 포함될 수 있는 서버 원문은 화면/로그에 노출하지 않습니다.
+                    }
+                }
+            }
+            throw new DatabaseException(response.code(), code);
+        }
+        T body = response.body();
+        if (body == null && response.code() != 204) throw new IOException("Empty database response");
+        return body;
+    }
+}
