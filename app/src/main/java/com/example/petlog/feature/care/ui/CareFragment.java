@@ -24,6 +24,11 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.petlog.R;
+import com.example.petlog.BuildConfig;
+import com.example.petlog.feature.care.data.CareScheduleRepository.PetRow;
+import com.example.petlog.feature.care.data.CareScheduleRepository.ScheduleRow;
+import com.example.petlog.feature.care.data.CareRoutineRepository.RoutineRow;
+import com.example.petlog.feature.care.data.CareRoutineRepository.RecordRow;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Category;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Period;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Pet;
@@ -44,6 +49,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.io.IOException;
+import java.util.UUID;
 
 public class CareFragment extends Fragment {
     private static final int INK = Color.rgb(47, 32, 25);
@@ -56,6 +63,10 @@ public class CareFragment extends Fragment {
             DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN);
 
     private CarePreviewViewModel preview;
+    private CareScheduleViewModel cloud;
+    private AlertDialog scheduleDialog;
+    private String scheduleDraftId;
+    private TextView scheduleError;
 
     public CareFragment() {
         super(R.layout.fragment_care);
@@ -65,6 +76,15 @@ public class CareFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         preview = new ViewModelProvider(requireActivity()).get(CarePreviewViewModel.class);
+        cloud = new ViewModelProvider(requireActivity()).get(CareScheduleViewModel.class);
+        cloud.state().observe(getViewLifecycleOwner(), state -> {
+            renderCloud(state);
+            if (scheduleDialog != null && scheduleDialog.isShowing()) {
+                scheduleDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!state.busy);
+                scheduleError.setText(state.error == null ? "" : state.error);
+                if (scheduleDraftId.equals(state.savedId)) scheduleDialog.dismiss();
+            }
+        });
         view.findViewById(R.id.care_add_routine).setOnClickListener(v -> showRoutineForm());
         view.findViewById(R.id.care_add_schedule).setOnClickListener(v -> showScheduleForm());
     }
@@ -72,7 +92,49 @@ public class CareFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        render();
+        if (BuildConfig.LOCAL_PREVIEW) loadCare();
+        else cloud.refresh(cloud.state().getValue().petId);
+    }
+
+    private void loadCare() {
+        try {
+            preview.loadForCurrentAccount();
+            requireView().findViewById(R.id.care_add_routine).setEnabled(true);
+            requireView().findViewById(R.id.care_add_schedule).setEnabled(true);
+            render();
+        } catch (IOException error) {
+            View view = requireView();
+            for (int id : new int[]{R.id.care_pet_choices, R.id.care_routine_list,
+                    R.id.care_schedule_list}) {
+                ((LinearLayout) view.findViewById(id)).removeAllViews();
+            }
+            text(view, R.id.care_pet_summary).setText("케어를 불러올 수 없어요");
+            text(view, R.id.care_daily_summary).setText("로그인 상태와 기기 저장 공간을 확인해 주세요.");
+            text(view, R.id.care_progress_percent).setText("—");
+            ((CircularProgressIndicator) view.findViewById(R.id.care_daily_progress)).setProgress(0);
+            view.findViewById(R.id.care_add_routine).setEnabled(false);
+            view.findViewById(R.id.care_add_schedule).setEnabled(false);
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("케어 불러오기 실패")
+                    .setMessage("로그인 상태와 기기 저장 공간을 확인한 뒤 다시 시도해 주세요.")
+                    .setPositiveButton("다시 시도", (dialog, which) -> loadCare())
+                    .setNegativeButton("닫기", null).show();
+        }
+    }
+
+    private boolean saveChange(Runnable mutation) {
+        try {
+            preview.change(mutation);
+            render();
+            return true;
+        } catch (IOException error) {
+            render();
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("기기 저장 실패")
+                    .setMessage("저장 공간을 확인한 뒤 다시 시도해 주세요.")
+                    .setPositiveButton("확인", null).show();
+            return false;
+        }
     }
 
     private Pet selectedPet() {
@@ -96,19 +158,42 @@ public class CareFragment extends Fragment {
             params.setMarginEnd(dp(8));
             petChoices.addView(button, params);
             button.setOnClickListener(v -> {
-                preview.selectedPet = choice;
-                render();
+                saveChange(() -> preview.selectedPet = choice);
             });
         }
 
+        renderChecklist(pet.name + "의 케어", pet.routines, today);
+
+        LinearLayout schedules = view.findViewById(R.id.care_local_schedule_list);
+        schedules.removeAllViews();
+        schedules.addView(label("기기 저장 일정 · " + pet.name, 13, MUTED, true));
+        List<Schedule> upcoming = new ArrayList<>();
+        for (Schedule schedule : pet.schedules) {
+            if (schedule.nextDate(today) != null) upcoming.add(schedule);
+        }
+        upcoming.sort(Comparator.comparing(schedule -> schedule.nextDate(today)));
+        if (upcoming.isEmpty()) addEmpty(schedules, "다가오는 일정이 없어요.");
+        for (Schedule schedule : upcoming) {
+            LocalDate next = schedule.nextDate(today);
+            long days = ChronoUnit.DAYS.between(today, next);
+            LinearLayout row = addCard(schedules);
+            addBadge(row, days == 0 ? "D-Day" : "D-" + days, YELLOW);
+            String detail = next.format(SHORT_DATE) + (schedule.monthly ? " · 매월 반복" : "");
+            addDetails(row, schedule.category.icon + "  " + schedule.title, detail, schedule.note);
+        }
+        renderCloud(cloud.state().getValue());
+    }
+
+    private void renderChecklist(String heading, List<Routine> items, LocalDate today) {
+        View view = requireView();
         text(view, R.id.care_date).setText(today.format(DATE));
-        text(view, R.id.care_pet_summary).setText(pet.name + "의 케어");
+        text(view, R.id.care_pet_summary).setText(heading);
 
         List<Routine> remaining = new ArrayList<>();
         List<Routine> completed = new ArrayList<>();
         int dailyTotal = 0;
         int dailyDone = 0;
-        for (Routine routine : pet.routines) {
+        for (Routine routine : items) {
             boolean done = routine.count(today) >= routine.target;
             (done ? completed : remaining).add(routine);
             if (routine.period == Period.DAILY) {
@@ -128,28 +213,81 @@ public class CareFragment extends Fragment {
 
         LinearLayout routines = view.findViewById(R.id.care_routine_list);
         routines.removeAllViews();
-        if (pet.routines.isEmpty()) {
+        if (items.isEmpty()) {
             addEmpty(routines, "아직 등록된 케어 루틴이 없어요.");
         } else {
             addRoutineGroup(routines, "남은 케어", remaining, today, false);
             addRoutineGroup(routines, "목표를 채운 케어", completed, today, true);
         }
 
-        LinearLayout schedules = view.findViewById(R.id.care_schedule_list);
-        schedules.removeAllViews();
-        List<Schedule> upcoming = new ArrayList<>();
-        for (Schedule schedule : pet.schedules) {
-            if (schedule.nextDate(today) != null) upcoming.add(schedule);
+    }
+
+    private void renderCloud(CareScheduleViewModel.State state) {
+        if (getView() == null) return;
+        View view = requireView();
+        LinearLayout controls = view.findViewById(R.id.care_cloud_controls);
+        LinearLayout list = view.findViewById(R.id.care_schedule_list);
+        controls.removeAllViews();
+        list.removeAllViews();
+        if (BuildConfig.LOCAL_PREVIEW) {
+            controls.addView(label("Google 로그인 후 DB 일정을 사용할 수 있어요.", 13, MUTED, false));
+            return;
         }
-        upcoming.sort(Comparator.comparing(schedule -> schedule.nextDate(today)));
-        if (upcoming.isEmpty()) addEmpty(schedules, "다가오는 일정이 없어요.");
-        for (Schedule schedule : upcoming) {
-            LocalDate next = schedule.nextDate(today);
-            long days = ChronoUnit.DAYS.between(today, next);
-            LinearLayout row = addCard(schedules);
+        view.findViewById(R.id.care_local_schedule_list).setVisibility(View.GONE);
+        LinearLayout petChoices = view.findViewById(R.id.care_pet_choices);
+        petChoices.removeAllViews();
+        String petName = "반려견을 선택해 주세요";
+        for (PetRow pet : state.pets) {
+            if (pet.id.equals(state.petId)) petName = pet.name + "의 케어";
+            MaterialButton choice = pill(pet.name, pet.id.equals(state.petId) ? YELLOW : PEACH);
+            choice.setSelected(pet.id.equals(state.petId));
+            choice.setEnabled(!state.busy);
+            choice.setOnClickListener(v -> cloud.refresh(pet.id));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginEnd(dp(8));
+            petChoices.addView(choice, params);
+        }
+        List<Routine> items = new ArrayList<>();
+        for (RoutineRow stored : state.routines) {
+            Category category;
+            try { category = Category.valueOf(stored.category.toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException error) { category = Category.OTHER; }
+            Routine routine = new Routine(stored.id, category, stored.title,
+                    stored.notes == null ? "" : stored.notes,
+                    Period.valueOf(stored.period.toUpperCase(Locale.ROOT)), stored.targetCount);
+            for (RecordRow record : state.records) {
+                if (stored.id.equals(record.routineId)) routine.addStoredCheck(record.date());
+            }
+            items.add(routine);
+        }
+        renderChecklist(petName, items, LocalDate.now());
+        if (state.busy) controls.addView(label("케어를 불러오고 있어요…", 13, MUTED, false));
+        if (state.error != null) controls.addView(label(state.error, 13, MUTED, false));
+        MaterialButton refresh = pill("새로고침", PEACH);
+        refresh.setEnabled(!state.busy);
+        refresh.setOnClickListener(v -> cloud.refresh(state.petId));
+        controls.addView(refresh);
+        if (state.pets.isEmpty() && !state.busy) {
+            addEmpty(list, "등록된 DB 반려견이 없어요.");
+            MaterialButton create = pill("테스트 반려견 만들기", YELLOW);
+            create.setOnClickListener(v -> cloud.createTestPet());
+            controls.addView(create);
+        }
+        view.findViewById(R.id.care_add_schedule).setEnabled(!state.busy && state.petId != null);
+        view.findViewById(R.id.care_add_routine).setEnabled(!state.busy && state.petId != null);
+        int upcoming = 0;
+        for (ScheduleRow schedule : state.schedules) {
+            LocalDate date = schedule.date();
+            if (schedule.completedAt != null || date.isBefore(LocalDate.now())) continue;
+            upcoming++;
+            long days = ChronoUnit.DAYS.between(LocalDate.now(), date);
+            LinearLayout row = addCard(list);
             addBadge(row, days == 0 ? "D-Day" : "D-" + days, YELLOW);
-            String detail = next.format(SHORT_DATE) + (schedule.monthly ? " · 매월 반복" : "");
-            addDetails(row, schedule.category.icon + "  " + schedule.title, detail, schedule.note);
+            addDetails(row, schedule.title, date.format(SHORT_DATE),
+                    schedule.notes == null ? "" : schedule.notes);
+        }
+        if (state.petId != null && upcoming == 0 && !state.busy && state.error == null) {
+            addEmpty(list, "DB에 등록된 다가오는 일정이 없어요.");
         }
     }
 
@@ -171,19 +309,21 @@ public class CareFragment extends Fragment {
             if (!done) {
                 MaterialButton complete = pill("+1회", YELLOW);
                 complete.setContentDescription(routine.title + " 1회 완료");
+                complete.setEnabled(routine.databaseId == null || !cloud.state().getValue().busy);
                 actions.addView(complete);
                 complete.setOnClickListener(v -> {
-                    routine.complete(LocalDate.now());
-                    render();
+                    if (routine.databaseId != null) cloud.complete(routine.databaseId);
+                    else saveChange(() -> routine.complete(LocalDate.now()));
                 });
             }
             if (routine.checkedOn(today) > 0) {
                 MaterialButton undo = pill("취소", PEACH);
                 undo.setContentDescription(routine.title + " 오늘 완료 1회 취소");
+                undo.setEnabled(routine.databaseId == null || !cloud.state().getValue().busy);
                 actions.addView(undo);
                 undo.setOnClickListener(v -> {
-                    routine.undo(LocalDate.now());
-                    render();
+                    if (routine.databaseId != null) cloud.undo(routine.databaseId);
+                    else saveChange(() -> routine.undo(LocalDate.now()));
                 });
             } else if (done) {
                 TextView check = label("✓", 19, MUTED, true);
@@ -194,7 +334,13 @@ public class CareFragment extends Fragment {
     }
 
     private void showRoutineForm() {
-        Pet pet = selectedPet();
+        boolean database = !BuildConfig.LOCAL_PREVIEW;
+        CareScheduleViewModel.State cloudState = cloud.state().getValue();
+        if (database && (cloudState.busy || cloudState.petId == null)) return;
+        String petName = database ? "반려견" : selectedPet().name;
+        for (PetRow pet : cloudState.pets) {
+            if (database && pet.id.equals(cloudState.petId)) petName = pet.name;
+        }
         LinearLayout form = form();
         Spinner category = addSpinner(form, "카테고리", categoryLabels());
         category.setSelection(Category.OTHER.ordinal());
@@ -233,7 +379,11 @@ public class CareFragment extends Fragment {
             }
         });
 
-        AlertDialog dialog = showForm(pet.name + "의 루틴 추가", form);
+        TextView error = label("", 13, MUTED, false);
+        form.addView(error);
+        AlertDialog dialog = showForm(petName + "의 루틴 추가", form);
+        String draftId = UUID.randomUUID().toString();
+        if (database) trackDialog(dialog, draftId, error);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String name = requiredTitle(title);
             if (name == null) return;
@@ -243,16 +393,30 @@ public class CareFragment extends Fragment {
                 target.setError("1~99 사이의 횟수를 입력해 주세요.");
                 return;
             }
-            pet.routines.add(new Routine(Category.values()[category.getSelectedItemPosition()],
+            if (database) {
+                cloud.addRoutine(draftId, cloudState.petId,
+                        Category.values()[category.getSelectedItemPosition()].name().toLowerCase(Locale.ROOT),
+                        name, note.getText().toString().trim(),
+                        Period.values()[period.getSelectedItemPosition()].name().toLowerCase(Locale.ROOT), goal);
+                return;
+            }
+            boolean saved = saveChange(() -> selectedPet().routines.add(new Routine(Category.values()[category.getSelectedItemPosition()],
                     name, note.getText().toString().trim(),
-                    Period.values()[period.getSelectedItemPosition()], goal));
-            dialog.dismiss();
-            render();
+                    Period.values()[period.getSelectedItemPosition()], goal)));
+            if (saved) dialog.dismiss();
         });
     }
 
     private void showScheduleForm() {
-        Pet pet = selectedPet();
+        boolean database = !BuildConfig.LOCAL_PREVIEW;
+        CareScheduleViewModel.State cloudState = cloud.state().getValue();
+        if (database && (cloudState.busy || cloudState.petId == null)) return;
+        String petName = database ? "" : selectedPet().name;
+        if (database) {
+            for (PetRow pet : cloudState.pets) {
+                if (pet.id.equals(cloudState.petId)) petName = pet.name;
+            }
+        }
         LinearLayout form = form();
         Spinner category = addSpinner(form, "카테고리", categoryLabels());
         category.setSelection(Category.OTHER.ordinal());
@@ -281,7 +445,7 @@ public class CareFragment extends Fragment {
 
         MaterialCheckBox monthly = new MaterialCheckBox(requireContext());
         monthly.setText("매월 같은 날짜에 반복");
-        form.addView(monthly);
+        if (!database) form.addView(monthly);
         TextView recurrenceHint = label("해당 날짜가 없는 달에는 마지막 날로 표시해요.",
                 12, MUTED, false);
         recurrenceHint.setVisibility(View.GONE);
@@ -289,7 +453,14 @@ public class CareFragment extends Fragment {
         monthly.setOnCheckedChangeListener((button, checked) ->
                 recurrenceHint.setVisibility(checked ? View.VISIBLE : View.GONE));
 
-        AlertDialog dialog = showForm(pet.name + "의 일정 추가", form);
+        TextView error = label("", 13, MUTED, false);
+        form.addView(error);
+        if (database) {
+            form.addView(label("한 번 진행하는 날짜 지정 일정을 DB에 저장해요.", 12, MUTED, false));
+        }
+        AlertDialog dialog = showForm(petName + (database ? "의 DB 일정 추가" : "의 일정 추가"), form);
+        String draftId = UUID.randomUUID().toString();
+        if (database) trackDialog(dialog, draftId, error);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String name = requiredTitle(title);
             if (name == null) return;
@@ -297,11 +468,36 @@ public class CareFragment extends Fragment {
                 dateButton.setError("오늘 이후 날짜를 선택해 주세요.");
                 return;
             }
-            pet.schedules.add(new Schedule(Category.values()[category.getSelectedItemPosition()],
-                    name, note.getText().toString().trim(), selection.date, monthly.isChecked()));
-            dialog.dismiss();
-            render();
+            if (database) {
+                String selectedCategory = Category.values()[category.getSelectedItemPosition()]
+                        .name().toLowerCase(Locale.ROOT);
+                cloud.add(draftId, cloudState.petId, selectedCategory, name,
+                        note.getText().toString().trim(), selection.date);
+                return;
+            }
+            boolean saved = saveChange(() -> selectedPet().schedules.add(new Schedule(Category.values()[category.getSelectedItemPosition()],
+                    name, note.getText().toString().trim(), selection.date, monthly.isChecked())));
+            if (saved) dialog.dismiss();
         });
+    }
+
+    private void trackDialog(AlertDialog dialog, String draftId, TextView error) {
+        scheduleDialog = dialog;
+        scheduleDraftId = draftId;
+        scheduleError = error;
+        dialog.setOnDismissListener(ignored -> {
+            if (scheduleDialog == dialog) {
+                scheduleDialog = null;
+                scheduleDraftId = null;
+                scheduleError = null;
+            }
+        });
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (scheduleDialog != null) scheduleDialog.dismiss();
+        super.onDestroyView();
     }
 
     private String requiredTitle(EditText title) {
