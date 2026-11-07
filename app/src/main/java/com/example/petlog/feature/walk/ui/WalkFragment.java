@@ -171,7 +171,6 @@ public class WalkFragment extends Fragment {
                 // Android에 Service 시작을 요청
                 requireContext().startForegroundService(intent);
                 // observer가 버튼 상태를 바꾸도록 ViewModel을 갱신
-                _viewModel.startWalk();
 
                 // Android 13 이상에서만 알림 권한을 별도로 요청
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -204,7 +203,6 @@ public class WalkFragment extends Fragment {
 
             // 산책 상태 false
             // 기존 observer가 시작 버튼을 활성화하고 종료 버튼을 비활성화
-            _viewModel.stopWalk();
         });
 
         // 현재 화면이 살아있는 동안 산책 상태의 변화를 관찰
