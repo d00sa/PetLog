@@ -1,32 +1,126 @@
 package com.example.petlog.feature.walk.ui;
+import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.widget.Toast;
+import android.widget.TextView;
+import android.widget.Button;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.util.Log;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.naver.maps.map.MapFragment;
 import com.naver.maps.map.NaverMap;
 import com.naver.maps.map.LocationTrackingMode;
 import com.naver.maps.map.util.FusedLocationSource;
+import com.naver.maps.geometry.LatLng;
+import com.naver.maps.map.overlay.PolylineOverlay;
+
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 import com.example.petlog.R;
 
 public class WalkFragment extends Fragment {
 
+    /****************************************************** Variable ******************************************************/
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1000;
-    private FusedLocationSource locationSource;
-    private NaverMap naverMap;
+    //사용자 현재 위치를 가져오는 객체
+    private FusedLocationSource _locationSource;
+    //네이버 지도 객체
+    private NaverMap _naverMap;
+    // 산책 상태를 관리하는 ViewModel을 보관.
+    private WalkViewModel _viewModel;
 
+    // 좌표들을 연결해서 지도 위에 표시할 선
+    private final PolylineOverlay _routeLine = new PolylineOverlay();
+
+    // 알림 권한을 요청하고, 사용자가 선택한 결과를 받음.
+    private final ActivityResultLauncher<String> _notificationPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            isGranted -> {
+                if (isGranted) {
+                    // 사용자가 알림을 허용
+                    Toast.makeText(
+                            requireContext(),
+                            "산책 기록 알림을 표시할 수 있습니다.",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                } else {
+                    // 거부해도 서비스는 실행이 되야함
+                    Toast.makeText(
+                            requireContext(),
+                            "알림이 꺼져 있어 알림창에 표시되지 않습니다.",
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
+            });
+
+    // 경과 시간을 표시할 화면 요소입니다.
+    private TextView _elapsedTimeText;
+
+    // 화면 갱신 작업을 메인 스레드에 예약
+    private final Handler _timeHandler = new Handler(Looper.getMainLooper());
+
+    // 경과 시간을 읽어 표시, 다음 갱신을 예약
+    private final Runnable _updateElapsedTime = new Runnable() {
+        @Override
+        public void run() {
+            // 화면이 제거됐다면 갱신X
+            if (_elapsedTimeText == null)
+                return;
+
+            // 실제 경과 시간을 읽음
+            long totalSeconds = _viewModel.getElapsedMillis() / 1000L;
+
+            long hours = totalSeconds / 3600;
+            long minutes = (totalSeconds % 3600) / 60;
+            long seconds = totalSeconds % 60;
+
+            // 시:분:초 형식으로 표시
+            _elapsedTimeText.setText(String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d:%02d",
+                    hours, minutes, seconds
+            ));
+
+            //1초 뒤에 이 작업을 다시 실행
+            _timeHandler.postDelayed(this, 1000L);
+        }
+    };
+
+    // 화면이 제거될 때 선택 창도 정리하기 위해 보관
+    private AlertDialog _summaryDialog;
+
+    /****************************************************** Life Cycle ******************************************************/
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        locationSource = new FusedLocationSource(
+        //WalkFragment에 연결된 ViewModel을 가져옴.
+        _viewModel = new ViewModelProvider(this).get(WalkViewModel.class);
+        //지도에 현재 위치를 공급할 객체를 만듦, Google 위치 서비스 이용
+        _locationSource = new FusedLocationSource(
                 this,
                 LOCATION_PERMISSION_REQUEST_CODE
         );
@@ -47,50 +141,280 @@ public class WalkFragment extends Fragment {
     }
 
     @Override
-    public void onViewCreated(
-            @NonNull View view,
-            @Nullable Bundle savedInstanceState) {
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        MapFragment mapFragment = (MapFragment)
-                getChildFragmentManager()
-                        .findFragmentById(R.id.walk_map);
+        _elapsedTimeText = view.findViewById(R.id.tv_elapsed_time);
+        Button startButton = view.findViewById(R.id.btn_start_walk);
+        Button stopButton = view.findViewById(R.id.btn_stop_walk);
+
+        // 시작 버튼에 산책 시작 함수 등록
+        startButton.setOnClickListener(v -> {
+            // Service를 실행하기 전에 위치 권한을 확인
+            boolean fineGranted = requireContext().checkSelfPermission(
+            Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean coarseGranted = requireContext().checkSelfPermission(
+            Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+
+            if (!fineGranted && !coarseGranted) {
+                // 두 권한 모두 없으면 실행 요청과 버튼 상태 변경 안함.
+                Toast.makeText(requireContext(),
+                        "현재 위치 버튼에서 위치 권한을 먼저 허용해 주세요.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            // 실행할 Service를 지정
+            Intent intent = new Intent(requireContext(), WalkTrackingService.class);
+
+            try {
+                // Android에 Service 시작을 요청
+                requireContext().startForegroundService(intent);
+                // observer가 버튼 상태를 바꾸도록 ViewModel을 갱신
+                _viewModel.startWalk();
+
+                // Android 13 이상에서만 알림 권한을 별도로 요청
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    // 사용자가 알림 권한을 허용했는지 확인
+                    boolean notificationGranted = requireContext().checkSelfPermission(
+                    Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+
+                    if (!notificationGranted) {
+                        // 앞에서 등록한 도구로 권한 요청 창을 띄움
+                        // 사용자의 선택 결과는 등록해 둔 콜백으로 전달
+                        _notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                        );
+                    }
+                }
+
+            } catch (SecurityException | IllegalStateException error) {
+                Toast.makeText(requireContext(),
+                        "Service를 시작하지 못했습니다.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        // 종료 버튼에 산책 종료 함수 등록
+        stopButton.setOnClickListener(v -> {
+            // 종료할 Service를 지정
+            Intent intent = new Intent(requireContext(), WalkTrackingService.class);
+
+            // Android에 Service 종료를 요청
+            requireContext().stopService(intent);
+
+            // 산책 상태 false
+            // 기존 observer가 시작 버튼을 활성화하고 종료 버튼을 비활성화
+            _viewModel.stopWalk();
+        });
+
+        // 현재 화면이 살아있는 동안 산책 상태의 변화를 관찰
+        // 콜백 함수를 등록하여 산책 상태가 변경되면 실행되도록 함
+        _viewModel.getWalking().observe(getViewLifecycleOwner(), walking -> {
+            // 값이 true일 때만 산책 중으로 판단
+            boolean isWalking = Boolean.TRUE.equals(walking);
+            // 산책 중에는 시작 버튼 비활성화
+            startButton.setEnabled(!isWalking);
+            // 산책 중일 때만 종료 버튼 활성화
+            stopButton.setEnabled(isWalking);
+        });
+
+        // 좌표 목록이 변경되면 실행
+        _viewModel.getRoute().observe(getViewLifecycleOwner(), route -> {
+            //경로선 다시 그리기
+            drawRoute(route);
+        });
+
+        // 산책이 종료되어 완료 기록이 만들어지면 실행
+        _viewModel.getCompletedRecord().observe(getViewLifecycleOwner(), record -> {
+            if (record == null)
+                return;
+
+            // 이미 선택 창이 열려 있다면 중복으로 띄우지 않는다
+            if (_summaryDialog != null && _summaryDialog.isShowing())
+                return;
+
+            // 시작·종료 시각을 기기 설정에 맞는 날짜·시간 문자열로 변경
+            DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+
+            // 최종 경과 시간을 시·분·초로 나눔
+            long totalSeconds = record.getElapsedMillis() / 1000L;
+
+            String message = String.format(
+                    Locale.getDefault(),
+                    "시작: %s\n종료: %s\n산책 시간: %02d:%02d:%02d\n\n기록을 저장할까요?",
+                    dateFormat.format(new Date(record.getStartedAtMillis())),
+                    dateFormat.format(new Date(record.getEndedAtMillis())),
+                    totalSeconds / 3600,
+                    (totalSeconds % 3600) / 60,
+                    totalSeconds % 60
+            );
+
+            // 요약과 저장 여부 선택 버튼을 표시
+            _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("산책 완료")
+                    .setMessage(message)
+                    // 클릭 동작은 창을 띄운 다음 별도로 연결
+                    .setPositiveButton("저장", null)
+                    .setNegativeButton("저장 안 함", (dialog, which) -> {
+                        // 임시 완료 기록을 비움, 선택 창은 버튼 클릭 후 자동으로 닫힌다
+                        _viewModel.discardCompletedRecord();
+                    })
+                    .setCancelable(false)
+                    .show();
+
+            // 저장 요청만 전달하고, 창을 닫을지는 저장 결과로 결정
+            _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> _viewModel.saveCompletedRecord());
+
+            // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
+            renderSaveState(_viewModel.getSaveState().getValue());
+        });
+
+        // 저장 상태가 바뀔 때마다 창과 버튼을 갱신
+        _viewModel.getSaveState().observe(getViewLifecycleOwner(), state -> {
+            renderSaveState(state);
+        });
+
+        //자식인 지도 fragment 가져오기
+        MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map);
 
         if (mapFragment != null) {
+            //비동기로 가져오도록 설정
             mapFragment.getMapAsync(map -> {
+                //기다리는 동안 산책 화면이 제거됐는지 확인
                 if (getView() == null)
                     return;
-
-                naverMap = map;
+                //네이버 지도 객체 할당
+                _naverMap = map;
                 // 지도에 위치 정보를 공급
-                map.setLocationSource(locationSource);
+                map.setLocationSource(_locationSource);
                 // 지도에 현재 위치 버튼 표시
                 map.getUiSettings().setLocationButtonEnabled(true);
                 // 현재 위치를 표시하고 카메라도 따라 이동
                 map.setLocationTrackingMode(LocationTrackingMode.Follow);
+
+                // 드래그 후 지도 이동이 끝나면 현재 위치 따라가기를 다시 활성화
+                map.addOnCameraIdleListener(() -> {
+                    if (map.getLocationTrackingMode() == LocationTrackingMode.NoFollow) {
+                        map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                    }
+                });
+
+                // 선 두께를 10픽셀로 설정
+                _routeLine.setWidth(10);
+                //지도 준비 전에 받은 좌표나, 화면 재진입 전 수집된 좌표도 표시
+                drawRoute(_viewModel.getRoute().getValue());
             });
         }
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+
+        //화면이 보이면 즉시 표시, 이후 1초마다 갱신
+        _timeHandler.post(_updateElapsedTime);
+    }
+
+    @Override
+    public void onStop() {
+        // 화면이 보이지 않으면 화면 갱신 예약 취소
+        _timeHandler.removeCallbacks(_updateElapsedTime);
+
+        super.onStop();
+    }
+
+    @Override
     public void onDestroyView() {
-        if (naverMap != null) {
-            naverMap.setLocationTrackingMode(LocationTrackingMode.None);
-            naverMap.setLocationSource(null);
-            naverMap = null;
+        // 제거되는 화면에 선택 창이 남지 않도록 닫고 참조를 해제
+        if (_summaryDialog != null) {
+            _summaryDialog.dismiss();
+            _summaryDialog = null;
+        }
+
+        // 제거된 TextView를 계속 참조하지 않도록 해제
+        _elapsedTimeText = null;
+
+        //이전 지도에 연결된 선을 분리
+        _routeLine.setMap(null);
+
+        if (_naverMap != null) {
+            //지도 객체 할당 해제
+            _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
+            _naverMap.setLocationSource(null);
+            _naverMap = null;
         }
         super.onDestroyView();
     }
 
+    //직접 호출 X -> 사용자가 권한을 허용하거나 거부하면 자동으로 호출
+    //위치 권한 요청 창에서 사용자가 선택한 결과를 네이버 지도 SDK에 전달함
     @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+    public void onRequestPermissionsResult(
+            int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
 
-        if (locationSource.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
-            if (!locationSource.isActivated() && naverMap != null) {
-                naverMap.setLocationTrackingMode(LocationTrackingMode.None);
+        if (_locationSource.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
+            //위치 기능이 활성화되지 않았다면 지도 추적 X
+            if (!_locationSource.isActivated() && _naverMap != null) {
+                _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
             }
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    /******************************************************  Private ******************************************************/
+    // 전달받은 좌표 목록으로 경로선을 갱신
+    private void drawRoute(List<LatLng> route) {
+        if (_naverMap == null)
+            return;
+
+        // 좌표 목록이 없거나 좌표가 1개라면
+        if (route == null || route.size() < 2) {
+            _routeLine.setMap(null);
+            return;
+        }
+
+        // 좌표를 이동 순서대로 연결
+        _routeLine.setCoords(route);
+        // 선을 현재 지도에 표시
+        _routeLine.setMap(_naverMap);
+    }
+
+    // 저장 상태에 따라 선택 창과 버튼을 갱신
+    private void renderSaveState(WalkRepository.SaveState state) {
+        if (state == null)
+            return;
+
+        if (state == WalkRepository.SaveState.SUCCESS) {
+            // 실제 저장에 성공했을 때만 창을 닫음
+            if (_summaryDialog != null) {
+                _summaryDialog.dismiss();
+                _summaryDialog = null;
+            }
+
+            // 처리한 임시 기록을 비워 같은 창이 다시 뜨지 않게 함
+            _viewModel.discardCompletedRecord();
+            return;
+        }
+
+        // 표시 중인 창이 없다면 화면 요소를 변경하지 않음
+        if (_summaryDialog == null || !_summaryDialog.isShowing())
+            return;
+
+        boolean saving = state == WalkRepository.SaveState.SAVING;
+
+        // 저장 중에는 중복 저장과 '저장 안 함' 선택을 막음
+        _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!saving);
+        _summaryDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!saving);
+
+        if (saving) {
+            _summaryDialog.setTitle("저장 중입니다");
+        } else if (state == WalkRepository.SaveState.ERROR) {
+            // 요약과 임시 기록은 유지하므로 다시 저장을 시도할 수 있습니다.
+            _summaryDialog.setTitle("저장 실패: 다시 시도해 주세요");
+        } else {
+            _summaryDialog.setTitle("산책 완료");
+        }
     }
 }
