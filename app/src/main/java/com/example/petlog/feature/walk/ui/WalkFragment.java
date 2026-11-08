@@ -82,6 +82,21 @@ public class WalkFragment extends Fragment {
     // 화면 갱신 작업을 메인 스레드에 예약
     private final Handler _timeHandler = new Handler(Looper.getMainLooper());
 
+    // 마지막 지도 조작 후 3초가 지나면 현재 위치 추적을 재개
+    private static final long MAP_RETURN_DELAY_MILLIS = 3_000L;
+
+    // 지도 자동 복귀 예약을 관리
+    private final Handler _mapReturnHandler = new Handler(Looper.getMainLooper());
+
+    // 예약 시점이 아니라 실행 시점의 지도 상태를 확인
+    private final Runnable _returnToLocation = () -> {
+        // 화면이 제거됐거나 이미 위치를 따라가는 중이면 변경X
+        if (_naverMap != null
+                && _naverMap.getLocationTrackingMode() == LocationTrackingMode.NoFollow) {
+            _naverMap.setLocationTrackingMode(LocationTrackingMode.Follow);
+        }
+    };
+
     // 경과 시간을 읽어 표시, 다음 갱신을 예약
     private final Runnable _updateElapsedTime = new Runnable() {
         @Override
@@ -144,9 +159,9 @@ public class WalkFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        _elapsedTimeText = view.findViewById(R.id.tv_elapsed_time);
-        Button startButton = view.findViewById(R.id.btn_start_walk);
-        Button stopButton = view.findViewById(R.id.btn_stop_walk);
+        _elapsedTimeText = view.findViewById(R.id.walk_elapsed_time_text);
+        Button startButton = view.findViewById(R.id.walk_start_button);
+        Button stopButton = view.findViewById(R.id.walk_stop_button);
 
         // 시작 버튼에 산책 시작 함수 등록
         startButton.setOnClickListener(v -> {
@@ -171,7 +186,6 @@ public class WalkFragment extends Fragment {
                 // Android에 Service 시작을 요청
                 requireContext().startForegroundService(intent);
                 // observer가 버튼 상태를 바꾸도록 ViewModel을 갱신
-                _viewModel.startWalk();
 
                 // Android 13 이상에서만 알림 권한을 별도로 요청
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -204,7 +218,6 @@ public class WalkFragment extends Fragment {
 
             // 산책 상태 false
             // 기존 observer가 시작 버튼을 활성화하고 종료 버튼을 비활성화
-            _viewModel.stopWalk();
         });
 
         // 현재 화면이 살아있는 동안 산책 상태의 변화를 관찰
@@ -276,7 +289,7 @@ public class WalkFragment extends Fragment {
         });
 
         //자식인 지도 fragment 가져오기
-        MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map);
+        MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map_fragment);
 
         if (mapFragment != null) {
             //비동기로 가져오도록 설정
@@ -293,10 +306,22 @@ public class WalkFragment extends Fragment {
                 // 현재 위치를 표시하고 카메라도 따라 이동
                 map.setLocationTrackingMode(LocationTrackingMode.Follow);
 
-                // 드래그 후 지도 이동이 끝나면 현재 위치 따라가기를 다시 활성화
+                // 사용자가 지도를 움직이는 동안에는 이전 자동 복귀 예약을 취소
+                map.addOnCameraChangeListener((reason, animated) -> {
+                    if (reason == com.naver.maps.map.CameraUpdate.REASON_GESTURE) {
+                        _mapReturnHandler.removeCallbacks(_returnToLocation);
+                    }
+                });
+
+                // 지도 움직임이 멈추면 그 시점부터 3초 후 복귀하도록 예약
                 map.addOnCameraIdleListener(() -> {
+                    // 중복 예약을 막고 마지막 조작을 기준으로 다시 기다림
+                    _mapReturnHandler.removeCallbacks(_returnToLocation);
                     if (map.getLocationTrackingMode() == LocationTrackingMode.NoFollow) {
-                        map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                        _mapReturnHandler.postDelayed(
+                                _returnToLocation,
+                                MAP_RETURN_DELAY_MILLIS
+                        );
                     }
                 });
 
@@ -312,6 +337,14 @@ public class WalkFragment extends Fragment {
     public void onStart() {
         super.onStart();
 
+        // 화면에 돌아오면 이전 자동 복귀 예약을 취소
+        _mapReturnHandler.removeCallbacks(_returnToLocation);
+
+        // 지도가 이미 준비되어 있다면 대기 없이 현재 위치 추적을 재개
+        // 아직 준비되지 않았다면 기존 getMapAsync()에서 Follow를 설정
+        if (_naverMap != null)
+            _naverMap.setLocationTrackingMode(LocationTrackingMode.Follow);
+
         //화면이 보이면 즉시 표시, 이후 1초마다 갱신
         _timeHandler.post(_updateElapsedTime);
     }
@@ -321,11 +354,17 @@ public class WalkFragment extends Fragment {
         // 화면이 보이지 않으면 화면 갱신 예약 취소
         _timeHandler.removeCallbacks(_updateElapsedTime);
 
+        // 다른 탭으로 이동하거나 화면이 숨겨지면 자동 복귀 예약을 취소
+        _mapReturnHandler.removeCallbacks(_returnToLocation);
+
         super.onStop();
     }
 
     @Override
     public void onDestroyView() {
+        // 화면을 떠나면 이전 화면에서 예약한 지도 복귀 작업을 취소
+        _mapReturnHandler.removeCallbacks(_returnToLocation);
+
         // 제거되는 화면에 선택 창이 남지 않도록 닫고 참조를 해제
         if (_summaryDialog != null) {
             _summaryDialog.dismiss();

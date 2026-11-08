@@ -26,6 +26,7 @@ import com.google.android.gms.location.Priority;
 import android.location.Location;
 
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 
@@ -40,12 +41,58 @@ public class WalkTrackingService extends Service {
     // 같은 Service에 시작 요청이 다시 와도 경로를 초기화하지 않도록 함
     private boolean _trackingStarted = false;
 
+    // 마지막으로 기록한 위치, 제외된 좌표는 기준으로 사용하지 않음
+    private Location _lastAcceptedLocation;
+
     // 위치를 전달받았을 때 실행할 콜백
     private final LocationCallback _locationCallback = new LocationCallback() {
         @Override
         public void onLocationResult(LocationResult result) {
+            // 종료 후 늦게 도착한 위치는 완료된 경로에 추가X
+            if (!_trackingStarted)
+                return;
+
             // 한 번에 여러 위치가 전달될 수 있으므로 순서대로 처리
             for (Location location : result.getLocations()) {
+                // 정확도 정보가 없거나 오차 반경이 30m를 넘으면 기록 X
+                // 오차가 큰 위치 제외
+                if (!location.hasAccuracy() || location.getAccuracy() > 30f)
+                    continue;
+
+                //사용자가 시스템 시계를 바꾸더라도 시간 차이를 안정적으로 계산함
+                //오래된 위치 제외함
+                //현재 - GPS 위치를 측정한 시점
+                long ageNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+
+                // 측정 후 15초가 지났거나 측정 시각이 비정상(< 0)인 위치는 제외
+                // 반환을 나노초로 함
+                if (ageNanos < 0 || ageNanos > 15_000_000_000L)
+                    continue;
+
+                //이전 위치와 시간 순서 확인
+                //마지막으로 기록에 반영한 위치와 비교
+                if (_lastAcceptedLocation != null) {
+                    // 콜백 수신 간격 대신 실제 위치 측정 시각의 차이를 사용
+                    long deltaNanos = location.getElapsedRealtimeNanos()
+                            - _lastAcceptedLocation.getElapsedRealtimeNanos();
+
+                    // 같은 시각이거나 이전 시각인 좌표는 기록하지 않음
+                    if (deltaNanos <= 0)
+                        continue;
+
+                    //거리와 경과 시간 계산
+                    double seconds = deltaNanos / 1_000_000_000.0;
+                    float distanceMeters = _lastAcceptedLocation.distanceTo(location);
+
+                    // 양쪽 위치의 오차 반경을 빼서 GPS 오차를 실제 이동으로 오인하지 않게 함
+                    double minimumDistance = Math.max(0.0, distanceMeters
+                            - _lastAcceptedLocation.getAccuracy() - location.getAccuracy());
+
+                    // 오차를 고려해도 초속 10m를 넘는 이동은 산책 중 위치 튐으로 판단함
+                    if (minimumDistance / seconds > 10.0)
+                        continue;
+                }
+
                 // 수신한 위치의 위도와 경도
                 double latitude = location.getLatitude();
                 double longitude = location.getLongitude();
@@ -53,7 +100,8 @@ public class WalkTrackingService extends Service {
                 //Repository에 수신 좌표를 추가
                 WalkRepository.getInstance().addLocation(latitude, longitude);
 
-                Log.d("WalkTracking", "위도: " + latitude + ", 경도: " + longitude);
+                // 기록에 반영된 위치만 다음 좌표의 비교 기준으로 보관
+                _lastAcceptedLocation = new Location(location);
             }
         }
     };
@@ -105,6 +153,9 @@ public class WalkTrackingService extends Service {
                 return START_NOT_STICKY;
             //새 산책이므로 이전 경로를 삭제
             WalkRepository.getInstance().clearRoute();
+
+            // 새 산책의 첫 위치를 이전 산책 위치와 비교X
+            _lastAcceptedLocation = null;
             // 새 산책의 실제 시작 시각과 경과 시간 계산 기준을 기록
             WalkRepository.getInstance().startTimeRecording();
             //이번 Service에서 초기화와 수집 요청을 시작했음을 기억
@@ -150,8 +201,12 @@ public class WalkTrackingService extends Service {
     @Override
     public void onDestroy() {
         // 실제로 산책을 시작한 Service일 때만 산책 시간을 확정
-        if (_trackingStarted)
+        // 수집을 시작했던 경우에만 종료 처리
+        if (_trackingStarted) {
+            // 위치 요청 해제가 끝나기 전에 콜백이 와도 기록하지 않도록 함
+            _trackingStarted = false;
             WalkRepository.getInstance().stopTimeRecording();
+        }
 
         // 등록한 콜백을 해제해 위치 수집을 중단
         _locationClient.removeLocationUpdates(_locationCallback);

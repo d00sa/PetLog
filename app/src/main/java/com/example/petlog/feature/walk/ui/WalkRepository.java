@@ -21,6 +21,10 @@ public class WalkRepository {
 
     //싱글톤
     private static final WalkRepository INSTANCE = new WalkRepository();
+    // 서비스와 화면이 함께 관찰할 산책 상태
+    // ViewModel이 새로 만들어져도 같은 Repository의 상태를 읽음
+    private final MutableLiveData<Boolean> _walking = new MutableLiveData<>(false);
+
     // 경로를 구성하는 좌표 목록
     private final MutableLiveData<List<LatLng>> _route = new MutableLiveData<>(new ArrayList<>());
     // 실제 시작 시각, 날짜·시각 표시와 기록 저장에 사용
@@ -43,6 +47,9 @@ public class WalkRepository {
     }
 
     public static WalkRepository getInstance() {return INSTANCE;}
+
+    // 화면에서는 상태를 직접 변경하지 않고 관찰만 함
+    public LiveData<Boolean> getWalking() {return _walking;}
 
     // ViewModel이 좌표 목록의 변화를 관찰할 수 있도록 제공
     public LiveData<List<LatLng>> getRoute() {return _route;}
@@ -74,6 +81,9 @@ public class WalkRepository {
 
         // 실제 시작 시각을 기록하고 옵저버에게 전달
         _startedAtMillis.setValue(System.currentTimeMillis());
+
+        // 서비스가 산책 측정을 시작했음을 화면에 알림
+        _walking.setValue(true);
     }
 
     // 산책 시작 후 얼마나 지났는지 밀리초 단위로 반환
@@ -97,6 +107,9 @@ public class WalkRepository {
         long endedAtMillis = System.currentTimeMillis();
         _finalElapsedMillis = getElapsedMillis();
         _timeRecording = false;
+
+        // 정상 종료나 서비스 오류로 측정이 끝나면 화면 상태도 함께 변경
+        _walking.setValue(false);
 
         // DB 저장과 화면 표시에서 함께 사용할 완료 기록을 만듦
         WalkRecord record = new WalkRecord(
