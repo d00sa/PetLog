@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- res/values/colors_diary.xml : 캘린더/일기 화면 전용 색상 (diary_ 접두사로 팀원 파일과 충돌 방지) -->
+<resources>
+    <color name="diary_bg_page">#FFF9F7</color>
+    <color name="diary_cell_pink">#FFEDEA</color>
+    <color name="diary_chip_beige">#F3E4DF</color>
+    <color name="diary_chip_peach">#FFE0C2</color>
+    <color name="diary_circle_peach">#FFDCC8</color>
+    <color name="diary_brown">#A65200</color>
+    <color name="diary_orange">#FF9233</color>
+    <color name="diary_yellow">#F7E07A</color>
+    <color name="diary_yellow_light">#FFF6D0</color>
+    <color name="diary_text_primary">#2B2320</color>
+    <color name="diary_text_secondary">#6B5F5A</color>
+    <color name="diary_sunday_red">#D32F2F</color>
+    <color name="diary_other_month_gray">#C9C0BC</color>
+</resources>

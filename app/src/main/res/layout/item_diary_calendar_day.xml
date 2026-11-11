@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- res/layout/item_diary_calendar_day.xml : 달력 날짜 한 칸 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="82dp"
+    android:layout_margin="3dp"
+    tools:background="@drawable/diary_bg_cell">
+
+    <!-- 그날 등록한 대표 사진 (없으면 gone) -->
+    <ImageView
+        android:id="@+id/ivDayPhoto"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToOutline="true"
+        android:background="@drawable/diary_bg_cell"
+        android:contentDescription="산책 사진"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        tools:src="@tools:sample/avatars"
+        tools:visibility="visible" />
+
+    <!-- 날짜 숫자
+         - 일반: 배경 없음
+         - 선택됨: setBackgroundResource(R.drawable.bg_circle_selected)  (노란 원)
+         - 오늘:   setBackgroundResource(R.drawable.bg_circle_today)     (주황 원) -->
+    <TextView
+        android:id="@+id/tvDay"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:text="25"
+        android:textColor="@color/diary_text_primary"
+        android:textSize="13sp" />
+
+    <!-- 기록은 있지만 사진이 없을 때 표시하는 발자국 -->
+    <ImageView
+        android:id="@+id/ivPaw"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="12dp"
+        android:src="@drawable/ic_pet"
+        android:visibility="gone"
+        android:importantForAccessibility="no"
+        tools:visibility="visible" />
+
+    <!-- 산책 거리 칩 (사진이 있을 때 하단에 표시) -->
+    <TextView
+        android:id="@+id/tvKm"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/diary_bg_chip_km"
+
+        android:drawablePadding="2dp"
+        android:paddingStart="5dp"
+        android:paddingTop="1dp"
+        android:paddingEnd="5dp"
+        android:paddingBottom="1dp"
+        android:text="2.3k"
+        android:textColor="@color/diary_text_primary"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible" />
+</FrameLayout>
