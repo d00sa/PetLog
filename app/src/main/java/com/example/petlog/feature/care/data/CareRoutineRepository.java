@@ -140,11 +140,19 @@ public final class CareRoutineRepository {
         }
     }
 
-    /** 이 기능의 테스트에서 만든 루틴과 하위 기록만 정리합니다. */
-    public void deleteTestRoutine(String id, String petId) throws IOException {
-        try (ResponseBody ignored = execute(api.deleteRoutine(
-                "eq." + requireUuid(id), "eq." + requireUuid(petId)))) {
+    public void deleteRoutine(String id, String petId) throws IOException {
+        String routineFilter = "eq." + requireUuid(id);
+        String petFilter = "eq." + requireUuid(petId);
+        try (ResponseBody ignored = execute(api.deleteRoutine(routineFilter, petFilter))) {
             // 하위 수행 기록은 외래키로 함께 정리됩니다.
         }
+        if (!execute(api.routines(petFilter, routineFilter, 1, 0)).isEmpty()) {
+            throw new IOException("Routine was not deleted");
+        }
+    }
+
+    /** 이 기능의 테스트에서 만든 루틴과 하위 기록만 정리합니다. */
+    public void deleteTestRoutine(String id, String petId) throws IOException {
+        deleteRoutine(id, petId);
     }
 }

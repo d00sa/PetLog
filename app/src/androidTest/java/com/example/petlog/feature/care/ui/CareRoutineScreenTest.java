@@ -3,6 +3,7 @@ package com.example.petlog.feature.care.ui;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.*;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.*;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
@@ -16,11 +17,12 @@ import com.example.petlog.feature.care.data.CareRoutineRepository;
 import com.example.petlog.feature.care.data.CareScheduleRepository;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import org.junit.Test;
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class CareRoutineScreenTest {
-    @Test public void routineFormCompleteReloadAndUndo() throws Exception {
+    @Test public void routineFormCompleteReloadUndoAndDelete() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("careLiveTest")));
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         CareRoutineRepository repository = new CareRoutineRepository(context);
@@ -51,6 +53,23 @@ public class CareRoutineScreenTest {
             onView(withText(title)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withContentDescription(title + " 오늘 완료 1회 취소")).perform(scrollTo(), click());
             assertFalse(awaitReady(scenario).records.stream().anyMatch(row -> routineId.equals(row.routineId)));
+
+            onView(withContentDescription(title + " 1회 완료")).perform(scrollTo(), click());
+            assertTrue(awaitReady(scenario).records.stream().anyMatch(row -> routineId.equals(row.routineId)));
+            onView(withContentDescription(title + " 체크리스트 메뉴")).perform(scrollTo(), click());
+            onView(withText("삭제")).perform(click());
+            onView(withId(android.R.id.button2)).perform(click());
+            assertTrue(repository.routines(petId).stream().anyMatch(row -> routineId.equals(row.id)));
+            onView(withContentDescription(title + " 체크리스트 메뉴")).perform(scrollTo(), click());
+            onView(withText("삭제")).perform(click());
+            onView(withId(android.R.id.button1)).perform(click());
+            awaitReady(scenario);
+            assertFalse(repository.routines(petId).stream().anyMatch(row -> routineId.equals(row.id)));
+            assertFalse(repository.records(petId, LocalDate.now()).stream()
+                    .anyMatch(row -> routineId.equals(row.routineId)));
+            scenario.recreate();
+            awaitReady(scenario);
+            onView(withText(title)).check(doesNotExist());
         } finally {
             for (CareRoutineRepository.RoutineRow row : repository.routines(petId)) {
                 if (title.equals(row.title)) repository.deleteTestRoutine(row.id, petId);

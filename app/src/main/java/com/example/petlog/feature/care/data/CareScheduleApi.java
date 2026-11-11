@@ -8,6 +8,7 @@ import retrofit2.http.Body;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.Headers;
+import retrofit2.http.PATCH;
 import retrofit2.http.POST;
 import retrofit2.http.Query;
 
@@ -30,6 +31,11 @@ public interface CareScheduleApi {
     @Headers("Prefer: return=representation")
     @POST("rest/v1/care_schedules")
     Call<List<CareScheduleRepository.ScheduleRow>> createSchedule(@Body JsonObject body);
+
+    @Headers("Prefer: return=representation")
+    @PATCH("rest/v1/care_schedules")
+    Call<List<CareScheduleRepository.ScheduleRow>> updateSchedule(
+            @Query("id") String id, @Query("pet_id") String pet, @Body JsonObject body);
 
     @DELETE("rest/v1/care_schedules")
     Call<ResponseBody> deleteSchedule(@Query("id") String id, @Query("pet_id") String pet);
