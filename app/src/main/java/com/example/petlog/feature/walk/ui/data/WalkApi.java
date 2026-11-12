@@ -35,9 +35,11 @@ public interface WalkApi {
 
     // 해당 반려견의 산책 기록을 최근 시작 시각 순서로 조회
     // 목록에 표시할 정보만 가져오고, 경로 좌표는 이후 상세 조회에서 가져옴
-    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at&order=started_at.desc&limit=20")
+    // 목록에서 실제 측정한 경과 시간도 사용할 수 있도록 elapsed_ms 조회
+    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,elapsed_ms&order=started_at.desc&limit=20")
     Call<List<JsonObject>> getWalks(
             // "eq.반려견UUID"를 전달하여 해당 반려견의 기록만 조회
             @Query("pet_id") String petFilter
     );
+
 }

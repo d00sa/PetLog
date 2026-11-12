@@ -375,6 +375,9 @@ public class WalkRepository {
                 Instant.ofEpochMilli(record.getEndedAtMillis()).toString()
         );
 
+        // 산책 종료 시 확정한 실제 경과 시간을 밀리초 단위로 저장
+        body.addProperty("elapsed_ms", record.getElapsedMillis());
+
         // 이동 순서대로 좌표를 담을 JSON 배열
         JsonArray routeArray = new JsonArray();
         // 완료 기록에 보관한 경로를 순서대로 읽음

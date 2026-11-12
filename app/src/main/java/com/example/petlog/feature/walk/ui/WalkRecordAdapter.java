@@ -85,19 +85,28 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
 
             holder.dateText.setText(formatter.format(startedDate));
 
-            // 종료 시각이 없으면 날짜만 표시하고 시간 계산은 생략
-            if (!record.has("ended_at")
-                    || record.get("ended_at").isJsonNull()) {
-                return;
+            // 아래의 시·분·초 계산에서 사용할 경과 시간
+            long elapsedMillis;
+
+            if (record.has("elapsed_ms") && !record.get("elapsed_ms").isJsonNull()) {
+                // 새 기록은 앱에서 실제로 측정해 저장한 값을 우선 사용
+                elapsedMillis = record.get("elapsed_ms").getAsLong();
+
             }
+            else {
+                // elapsed_ms가 없는 기존 기록은 시작·종료 시각 차이로 계산
+                if (!record.has("ended_at") || record.get("ended_at").isJsonNull()) {
+                    return;
+                }
 
-            // 종료 시각도 실제 시점으로 변환
-            Date endedDate = Date.from(OffsetDateTime.parse(
-                            record.get("ended_at").getAsString()).toInstant()
-            );
+                Date endedDate = Date.from(
+                        OffsetDateTime.parse(
+                                record.get("ended_at").getAsString()
+                        ).toInstant()
+                );
 
-            // 종료 시각에서 시작 시각을 빼서 밀리초 단위 산책 시간을 계산
-            long elapsedMillis = endedDate.getTime() - startedDate.getTime();
+                elapsedMillis = endedDate.getTime() - startedDate.getTime();
+            }
 
             // 종료가 시작보다 빠른 잘못된 기록은 표시하지 않음
             if (elapsedMillis < 0)
@@ -119,7 +128,7 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
             ));
 
         } catch (DateTimeParseException | IllegalStateException
-                 | UnsupportedOperationException error) {
+                 | UnsupportedOperationException | NumberFormatException error) {
             // 시간 데이터가 잘못된 경우 산책 시간은 표시하지 않음
             holder.durationText.setText("");
         }
