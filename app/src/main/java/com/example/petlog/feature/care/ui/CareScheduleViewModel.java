@@ -13,8 +13,10 @@ import com.example.petlog.feature.care.data.CareRoutineRepository.RoutineRow;
 import com.example.petlog.feature.care.data.CareRoutineRepository.RecordRow;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +59,10 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     private interface Write {
         void run() throws IOException;
+    }
+
+    private interface StateWrite {
+        State run(State current) throws IOException;
     }
 
     private final MutableLiveData<State> state = new MutableLiveData<>(
@@ -111,9 +117,47 @@ public class CareScheduleViewModel extends AndroidViewModel {
         write(petId, id, () -> schedules().addSchedule(id, petId, category, title, notes, date));
     }
 
+    void updateSchedule(ScheduleRow schedule, String category, String title, String notes, LocalDate date) {
+        write(schedule.petId, current -> {
+            ScheduleRow updated = schedules().updateSchedule(schedule, category, title, notes, date);
+            return replaceSchedule(current, schedule.id, updated);
+        });
+    }
+
+    void deleteSchedule(ScheduleRow schedule) {
+        write(schedule.petId, current -> {
+            schedules().deleteSchedule(schedule.id, schedule.petId);
+            return replaceSchedule(current, schedule.id, null);
+        });
+    }
+
+    private State replaceSchedule(State current, String id, ScheduleRow updated) {
+        List<ScheduleRow> items = new ArrayList<>(current.schedules);
+        items.removeIf(row -> id.equals(row.id));
+        if (updated != null) {
+            items.add(updated);
+            items.sort(Comparator.comparing(row -> OffsetDateTime.parse(row.scheduledAt).toInstant()));
+        }
+        return new State(current.pets, items, current.routines, current.records,
+                current.petId, false, null, id);
+    }
+
     void addRoutine(String id, String petId, String category, String title,
                     String notes, String period, int target) {
         write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target));
+    }
+
+    void deleteRoutine(String petId, String routineId) {
+        write(petId, current -> {
+            routines().deleteRoutine(routineId, petId);
+            List<RoutineRow> remainingRoutines = new ArrayList<>(current.routines);
+            remainingRoutines.removeIf(row -> routineId.equals(row.id));
+            List<RecordRow> remainingRecords = new ArrayList<>(current.records);
+            remainingRecords.removeIf(row -> routineId.equals(row.routineId));
+            main.post(() -> pendingCompletions.remove(routineId));
+            return new State(current.pets, current.schedules, remainingRoutines, remainingRecords,
+                    current.petId, false, null, routineId);
+        });
     }
 
     void complete(String routineId) {
@@ -140,20 +184,24 @@ public class CareScheduleViewModel extends AndroidViewModel {
     }
 
     private void write(String petId, String savedId, Write operation) {
+        write(petId, current -> {
+            operation.run();
+            try {
+                return load(current.pets, petId).status(false, null, savedId);
+            } catch (IOException error) {
+                return current.status(false,
+                        "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
+            }
+        });
+    }
+
+    private void write(String petId, StateWrite operation) {
         State current = state.getValue();
         if (current.busy || petId == null || !petId.equals(current.petId)) return;
         state.setValue(current.status(true, null, null));
         worker.execute(() -> {
             try {
-                operation.run();
-                State next;
-                try {
-                    next = load(current.pets, petId).status(false, null, savedId);
-                } catch (IOException error) {
-                    next = current.status(false,
-                            "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
-                }
-                publish(next);
+                publish(operation.run(current));
             } catch (IOException | IllegalArgumentException | IllegalStateException error) {
                 publish(current.status(false, message(error), null));
             }

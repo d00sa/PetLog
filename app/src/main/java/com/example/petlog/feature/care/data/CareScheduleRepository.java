@@ -122,12 +122,39 @@ public final class CareScheduleRepository {
         return row;
     }
 
-    /** 이 메서드는 이 기능에서 생성한 테스트 일정 정리에 사용합니다. */
-    public void deleteTestSchedule(String id, String petId) throws IOException {
-        try (ResponseBody ignored = execute(api.deleteSchedule(
-                "eq." + requireUuid(id), "eq." + requireUuid(petId)))) {
-            // 응답 본문 없음
+    public ScheduleRow updateSchedule(ScheduleRow schedule, String category, String title,
+                                      String notes, LocalDate date) throws IOException {
+        String id = requireUuid(schedule.id);
+        String petId = requireUuid(schedule.petId);
+        if (title.trim().isEmpty() || date == null) throw new IllegalArgumentException("Invalid schedule");
+
+        JsonObject body = new JsonObject();
+        body.addProperty("category", category);
+        body.addProperty("title", title.trim());
+        body.addProperty("notes", notes);
+        if (!date.equals(schedule.date())) {
+            body.addProperty("scheduled_at",
+                    date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime().toString());
         }
+        List<ScheduleRow> saved = execute(api.updateSchedule("eq." + id, "eq." + petId, body));
+        if (saved.size() != 1) throw new IOException("Updated schedule is unavailable");
+        return saved.get(0);
+    }
+
+    public void deleteSchedule(String id, String petId) throws IOException {
+        String scheduleFilter = "eq." + requireUuid(id);
+        String petFilter = "eq." + requireUuid(petId);
+        try (ResponseBody ignored = execute(api.deleteSchedule(scheduleFilter, petFilter))) {
+            // Supabase may report success for a delete that affected zero rows.
+        }
+        if (!execute(api.schedules(petFilter, scheduleFilter)).isEmpty()) {
+            throw new IOException("Schedule was not deleted");
+        }
+    }
+
+    /** 이 기능에서 생성한 테스트 일정만 정리합니다. */
+    public void deleteTestSchedule(String id, String petId) throws IOException {
+        deleteSchedule(id, petId);
     }
 
     static String requireUuid(String value) {
