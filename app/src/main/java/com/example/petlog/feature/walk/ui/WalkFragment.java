@@ -36,6 +36,7 @@ import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -463,10 +464,52 @@ public class WalkFragment extends Fragment {
             return;
         }
 
-        // 좌표를 이동 순서대로 연결
-        _routeLine.setCoords(route);
+        // 원본 좌표로부터 지도 표시용 경로를 부드럽게 생성
+        List<LatLng> smoothedRoute = smoothRoute(route);
+        // 보간 결과를 한 번 더 다듬어 곡선처럼 부드럽게 표시
+        smoothedRoute = smoothRoute(smoothedRoute);
+        // 보간한 좌표를 경로선에 적용
+        _routeLine.setCoords(smoothedRoute);
         // 선을 현재 지도에 표시
         _routeLine.setMap(_naverMap);
+    }
+
+    // 원본 경로는 유지하고 지도에 표시할 부드러운 경로를 새로 생성
+    private List<LatLng> smoothRoute(List<LatLng> route) {
+        List<LatLng> smoothed = new ArrayList<>();
+
+        if (route == null || route.isEmpty())
+            return smoothed;
+
+        // 실제 산책 시작점은 그대로 유지
+        smoothed.add(route.get(0));
+
+        for (int i = 0; i < route.size() - 1; i++) {
+            LatLng start = route.get(i);
+            LatLng end = route.get(i + 1);
+
+            // 두 좌표 사이의 25% 지점
+            LatLng first = new LatLng(
+                    start.latitude * 0.75 + end.latitude * 0.25,
+                    start.longitude * 0.75 + end.longitude * 0.25
+            );
+
+            // 두 좌표 사이의 75% 지점
+            LatLng second = new LatLng(
+                    start.latitude * 0.25 + end.latitude * 0.75,
+                    start.longitude * 0.25 + end.longitude * 0.75
+            );
+
+            smoothed.add(first);
+            smoothed.add(second);
+        }
+
+        // 실제 산책 종료점도 그대로 유지
+        if (route.size() > 1) {
+            smoothed.add(route.get(route.size() - 1));
+        }
+
+        return smoothed;
     }
 
     // 저장 상태에 따라 선택 창과 버튼을 갱신
