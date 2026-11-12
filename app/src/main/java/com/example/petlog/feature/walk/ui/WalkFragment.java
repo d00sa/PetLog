@@ -250,43 +250,63 @@ public class WalkFragment extends Fragment {
             if (_summaryDialog != null && _summaryDialog.isShowing())
                 return;
 
+            // 저장창 XML을 실제 화면 객체로 생성
+            View summaryView = getLayoutInflater().inflate(R.layout.dialog_walk_summary, null, false);
             // 시작·종료 시각을 기기 설정에 맞는 날짜·시간 문자열로 변경
             DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+
+            // 저장창 내부에서 시작·종료 시각을 표시할 TextView를 찾음
+            TextView timesText = summaryView.findViewById(R.id.walk_summary_times_text);
+
+            // 완료 기록의 시작·종료 시각을 문자열로 만들어 표시
+            timesText.setText(
+                    "시작: " + dateFormat.format(new Date(record.getStartedAtMillis()))
+                            + "\n종료: " + dateFormat.format(new Date(record.getEndedAtMillis()))
+            );
 
             // 최종 경과 시간을 시·분·초로 나눔
             long totalSeconds = record.getElapsedMillis() / 1000L;
 
-            String message = String.format(
+            // 저장창 내부에서 산책 시간을 표시할 TextView를 찾음
+            TextView durationText = summaryView.findViewById(R.id.walk_summary_duration_text);
+
+            // 최종 경과 시간을 시:분:초 형식으로 표시
+            durationText.setText(String.format(
                     Locale.getDefault(),
-                    "시작: %s\n종료: %s\n산책 시간: %02d:%02d:%02d\n\n기록을 저장할까요?",
-                    dateFormat.format(new Date(record.getStartedAtMillis())),
-                    dateFormat.format(new Date(record.getEndedAtMillis())),
+                    "%02d:%02d:%02d",
                     totalSeconds / 3600,
                     (totalSeconds % 3600) / 60,
                     totalSeconds % 60
-            );
+            ));
 
-            // 요약과 저장 여부 선택 버튼을 표시
+            // 제목과 내용, 버튼이 들어 있는 새 레이아웃으로 창을 표시
             _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("산책 완료")
-                    .setMessage(message)
-                    // 클릭 동작은 창을 띄운 다음 별도로 연결
-                    .setPositiveButton("저장", null)
-                    .setNegativeButton("저장 안 함", (dialog, which) -> {
-                        // 임시 완료 기록을 비움, 선택 창은 버튼 클릭 후 자동으로 닫힌다
-                        _viewModel.discardCompletedRecord();
-                    })
+                    // 둥근 모서리가 적용된 배경을 다이얼로그에 사용
+                    .setBackground(androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                            requireContext(),
+                            R.drawable.bg_walk_summary
+                    ))
+                    .setView(summaryView)
                     .setCancelable(false)
                     .show();
 
-            // 저장 요청만 전달하고, 창을 닫을지는 저장 결과로 결정
-            _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    .setOnClickListener(v -> {
-                        // 화면 Context 대신 앱 Context를 전달
-                        _viewModel.saveCompletedRecord(
-                                requireContext().getApplicationContext()
-                        );
-                    });
+            // 기본 다이얼로그 버튼 대신 XML에 만든 버튼을 가져옴
+            Button saveButton = summaryView.findViewById(R.id.walk_summary_save_button);
+            Button discardButton = summaryView.findViewById(R.id.walk_summary_discard_button);
+
+            // 저장 요청만 보내고, 성공했을 때 창을 닫는 기존 처리를 유지
+            saveButton.setOnClickListener(v -> {
+                _viewModel.saveCompletedRecord(
+                        requireContext().getApplicationContext()
+                );
+            });
+
+            // 커스텀 버튼은 자동으로 창을 닫지 않으므로 직접 닫음
+            discardButton.setOnClickListener(v -> {
+                _viewModel.discardCompletedRecord();
+                _summaryDialog.dismiss();
+                _summaryDialog = null;
+            });
 
             // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
             renderSaveState(_viewModel.getSaveState().getValue());
@@ -541,9 +561,12 @@ public class WalkFragment extends Fragment {
 
         boolean saving = state == WalkRepository.SaveState.SAVING;
 
-        // 저장 중에는 중복 저장과 '저장 안 함' 선택을 막음
-        _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!saving);
-        _summaryDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!saving);
+        // 새 레이아웃의 버튼을 찾아 저장 중에는 두 버튼 모두 비활성화
+        Button saveButton = _summaryDialog.findViewById(R.id.walk_summary_save_button);
+        Button discardButton = _summaryDialog.findViewById(R.id.walk_summary_discard_button);
+
+        saveButton.setEnabled(!saving);
+        discardButton.setEnabled(!saving);
 
         if (saving) {
             _summaryDialog.setTitle("저장 중입니다");
