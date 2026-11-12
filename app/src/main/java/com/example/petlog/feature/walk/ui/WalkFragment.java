@@ -23,6 +23,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.naver.maps.map.MapFragment;
 import com.naver.maps.map.NaverMap;
@@ -35,6 +36,7 @@ import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +53,8 @@ public class WalkFragment extends Fragment {
     private NaverMap _naverMap;
     // 산책 상태를 관리하는 ViewModel을 보관.
     private WalkViewModel _viewModel;
+    // 조회한 산책 기록을 목록 항목에 연결할 Adapter
+    private WalkRecordAdapter _recordAdapter;
 
     // 좌표들을 연결해서 지도 위에 표시할 선
     private final PolylineOverlay _routeLine = new PolylineOverlay();
@@ -246,38 +250,63 @@ public class WalkFragment extends Fragment {
             if (_summaryDialog != null && _summaryDialog.isShowing())
                 return;
 
+            // 저장창 XML을 실제 화면 객체로 생성
+            View summaryView = getLayoutInflater().inflate(R.layout.dialog_walk_summary, null, false);
             // 시작·종료 시각을 기기 설정에 맞는 날짜·시간 문자열로 변경
             DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+
+            // 저장창 내부에서 시작·종료 시각을 표시할 TextView를 찾음
+            TextView timesText = summaryView.findViewById(R.id.walk_summary_times_text);
+
+            // 완료 기록의 시작·종료 시각을 문자열로 만들어 표시
+            timesText.setText(
+                    "시작: " + dateFormat.format(new Date(record.getStartedAtMillis()))
+                            + "\n종료: " + dateFormat.format(new Date(record.getEndedAtMillis()))
+            );
 
             // 최종 경과 시간을 시·분·초로 나눔
             long totalSeconds = record.getElapsedMillis() / 1000L;
 
-            String message = String.format(
+            // 저장창 내부에서 산책 시간을 표시할 TextView를 찾음
+            TextView durationText = summaryView.findViewById(R.id.walk_summary_duration_text);
+
+            // 최종 경과 시간을 시:분:초 형식으로 표시
+            durationText.setText(String.format(
                     Locale.getDefault(),
-                    "시작: %s\n종료: %s\n산책 시간: %02d:%02d:%02d\n\n기록을 저장할까요?",
-                    dateFormat.format(new Date(record.getStartedAtMillis())),
-                    dateFormat.format(new Date(record.getEndedAtMillis())),
+                    "%02d:%02d:%02d",
                     totalSeconds / 3600,
                     (totalSeconds % 3600) / 60,
                     totalSeconds % 60
-            );
+            ));
 
-            // 요약과 저장 여부 선택 버튼을 표시
+            // 제목과 내용, 버튼이 들어 있는 새 레이아웃으로 창을 표시
             _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("산책 완료")
-                    .setMessage(message)
-                    // 클릭 동작은 창을 띄운 다음 별도로 연결
-                    .setPositiveButton("저장", null)
-                    .setNegativeButton("저장 안 함", (dialog, which) -> {
-                        // 임시 완료 기록을 비움, 선택 창은 버튼 클릭 후 자동으로 닫힌다
-                        _viewModel.discardCompletedRecord();
-                    })
+                    // 둥근 모서리가 적용된 배경을 다이얼로그에 사용
+                    .setBackground(androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                            requireContext(),
+                            R.drawable.bg_walk_summary
+                    ))
+                    .setView(summaryView)
                     .setCancelable(false)
                     .show();
 
-            // 저장 요청만 전달하고, 창을 닫을지는 저장 결과로 결정
-            _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    .setOnClickListener(v -> _viewModel.saveCompletedRecord());
+            // 기본 다이얼로그 버튼 대신 XML에 만든 버튼을 가져옴
+            Button saveButton = summaryView.findViewById(R.id.walk_summary_save_button);
+            Button discardButton = summaryView.findViewById(R.id.walk_summary_discard_button);
+
+            // 저장 요청만 보내고, 성공했을 때 창을 닫는 기존 처리를 유지
+            saveButton.setOnClickListener(v -> {
+                _viewModel.saveCompletedRecord(
+                        requireContext().getApplicationContext()
+                );
+            });
+
+            // 커스텀 버튼은 자동으로 창을 닫지 않으므로 직접 닫음
+            discardButton.setOnClickListener(v -> {
+                _viewModel.discardCompletedRecord();
+                _summaryDialog.dismiss();
+                _summaryDialog = null;
+            });
 
             // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
             renderSaveState(_viewModel.getSaveState().getValue());
@@ -287,6 +316,47 @@ public class WalkFragment extends Fragment {
         _viewModel.getSaveState().observe(getViewLifecycleOwner(), state -> {
             renderSaveState(state);
         });
+
+        // XML에 추가한 기록 목록을 가져옴
+        RecyclerView recordsList = view.findViewById(R.id.walk_records_list);
+        // 현재 화면에서 사용할 Adapter 생성
+        _recordAdapter = new WalkRecordAdapter();
+
+        // RecyclerView가 이 Adapter를 통해 항목을 표시하도록 연결
+        recordsList.setAdapter(_recordAdapter);
+
+        // DB에서 조회한 기록 목록이 변경되면 실행
+        _viewModel.getSavedRecords().observe(getViewLifecycleOwner(), records -> {
+            // 아직 결과가 없거나 새 조회를 시작한 상태
+            if (records == null) {
+                return;
+            }
+
+            // 조회한 기록 목록을 Adapter에 전달
+            _recordAdapter.setRecords(records);
+
+            // 우선 Fragment까지 전달됐는지 개수로 확인
+            // 이후 이 위치에 화면의 기록 목록을 갱신하는 코드를 연결
+            Log.d("WalkLoad",
+                    "Fragment가 받은 산책 기록 수: " + records.size());
+        });
+
+        // 조회 실패 메시지를 전달받으면 사용자에게 안내
+        _viewModel.getRecordsError().observe(getViewLifecycleOwner(), message -> {
+            // 오류가 초기화된 경우에는 안내하지 않음
+            if (message == null) {
+                return;
+            }
+
+            Toast.makeText(
+                    requireContext(),
+                    message,
+                    Toast.LENGTH_SHORT
+            ).show();
+        });
+
+        // 결과와 오류를 관찰하도록 등록한 뒤 실제 조회를 시작
+        _viewModel.loadMySavedRecords(requireContext());
 
         //자식인 지도 fragment 가져오기
         MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map_fragment);
@@ -414,10 +484,52 @@ public class WalkFragment extends Fragment {
             return;
         }
 
-        // 좌표를 이동 순서대로 연결
-        _routeLine.setCoords(route);
+        // 원본 좌표로부터 지도 표시용 경로를 부드럽게 생성
+        List<LatLng> smoothedRoute = smoothRoute(route);
+        // 보간 결과를 한 번 더 다듬어 곡선처럼 부드럽게 표시
+        smoothedRoute = smoothRoute(smoothedRoute);
+        // 보간한 좌표를 경로선에 적용
+        _routeLine.setCoords(smoothedRoute);
         // 선을 현재 지도에 표시
         _routeLine.setMap(_naverMap);
+    }
+
+    // 원본 경로는 유지하고 지도에 표시할 부드러운 경로를 새로 생성
+    private List<LatLng> smoothRoute(List<LatLng> route) {
+        List<LatLng> smoothed = new ArrayList<>();
+
+        if (route == null || route.isEmpty())
+            return smoothed;
+
+        // 실제 산책 시작점은 그대로 유지
+        smoothed.add(route.get(0));
+
+        for (int i = 0; i < route.size() - 1; i++) {
+            LatLng start = route.get(i);
+            LatLng end = route.get(i + 1);
+
+            // 두 좌표 사이의 25% 지점
+            LatLng first = new LatLng(
+                    start.latitude * 0.75 + end.latitude * 0.25,
+                    start.longitude * 0.75 + end.longitude * 0.25
+            );
+
+            // 두 좌표 사이의 75% 지점
+            LatLng second = new LatLng(
+                    start.latitude * 0.25 + end.latitude * 0.75,
+                    start.longitude * 0.25 + end.longitude * 0.75
+            );
+
+            smoothed.add(first);
+            smoothed.add(second);
+        }
+
+        // 실제 산책 종료점도 그대로 유지
+        if (route.size() > 1) {
+            smoothed.add(route.get(route.size() - 1));
+        }
+
+        return smoothed;
     }
 
     // 저장 상태에 따라 선택 창과 버튼을 갱신
@@ -432,6 +544,12 @@ public class WalkFragment extends Fragment {
                 _summaryDialog = null;
             }
 
+            // 아직 처리할 완료 기록이 있을 때만 저장 후 목록을 다시 조회
+            // 화면 재생성으로 SUCCESS를 다시 관찰해도 중복 요청하지 않도록 확인
+            if (_viewModel.getCompletedRecord().getValue() != null) {
+                _viewModel.loadMySavedRecords(requireContext());
+            }
+
             // 처리한 임시 기록을 비워 같은 창이 다시 뜨지 않게 함
             _viewModel.discardCompletedRecord();
             return;
@@ -443,9 +561,12 @@ public class WalkFragment extends Fragment {
 
         boolean saving = state == WalkRepository.SaveState.SAVING;
 
-        // 저장 중에는 중복 저장과 '저장 안 함' 선택을 막음
-        _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!saving);
-        _summaryDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!saving);
+        // 새 레이아웃의 버튼을 찾아 저장 중에는 두 버튼 모두 비활성화
+        Button saveButton = _summaryDialog.findViewById(R.id.walk_summary_save_button);
+        Button discardButton = _summaryDialog.findViewById(R.id.walk_summary_discard_button);
+
+        saveButton.setEnabled(!saving);
+        discardButton.setEnabled(!saving);
 
         if (saving) {
             _summaryDialog.setTitle("저장 중입니다");

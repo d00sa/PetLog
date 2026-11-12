@@ -73,7 +73,7 @@
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="2"
         android:layout_marginBottom="12dp"
         app:cardBackgroundColor="#FFF0ED"
         app:cardCornerRadius="28dp"
@@ -237,6 +237,27 @@
             </LinearLayout>
         </GridLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <!-- 저장된 산책 기록 목록의 제목 -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="@string/walk_saved_records_title"
+        android:textColor="#382F2D"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <!-- 지도와 남은 높이를 나눠 사용하고 목록 안에서 스크롤 -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/walk_records_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginBottom="12dp"
+        android:clipToPadding="false"
+        android:paddingBottom="8dp"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
     <LinearLayout
         android:layout_width="match_parent"

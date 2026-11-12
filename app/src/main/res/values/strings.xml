@@ -12,4 +12,8 @@
     <string name="auth_exchange_error">로그인을 완료하지 못했습니다. 다시 시도해 주세요.</string>
     <string name="auth_restore_error">로그인 세션을 갱신하지 못했습니다. 다시 시도해 주세요.</string>
     <string name="auth_storage_error">로그인 세션을 저장하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="walk_saved_records_title">최근 산책 기록</string>
+    <string name="walk_summary_title">산책을 완료했어요!</string>
+    <string name="walk_summary_discard">저장 안 함</string>
+    <string name="walk_summary_save">기록 저장</string>
 </resources>
