@@ -3,6 +3,10 @@ package com.example.petlog.feature.walk.ui;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.ViewModel;
 
+import android.content.Context;
+
+import com.google.gson.JsonObject;
+
 import com.naver.maps.geometry.LatLng;
 import java.util.List;
 
@@ -25,8 +29,27 @@ public class WalkViewModel extends ViewModel {
     //화면에서 받은 기록 '저장 안 함' 선택을 Repository에 전달
     public void discardCompletedRecord() {_repository.discardCompletedRecord();}
 
-    // 화면에서 받은 저장 요청을 Repository에 전달
-    public void saveCompletedRecord() {_repository.saveCompletedRecord();}
+    // Context를 필드에 보관하지 않고 Repository에 전달만 함
+    public void saveCompletedRecord(Context context) {_repository.saveCompletedRecord(context.getApplicationContext());}
+
+    // Repository가 조회한 기록 목록을 Fragment에 전달
+    // 목록을 복사하지 않고 같은 LiveData를 관찰하도록 연결
+    public LiveData<List<JsonObject>> getSavedRecords() {return _repository.getSavedRecords();}
+
+    // 조회 중 발생한 오류 메시지를 Fragment에 전달
+    public LiveData<String> getRecordsError() {return _repository.getRecordsError();}
+
+    // Fragment의 조회 요청을 Repository에 전달
+    public void loadSavedRecords(Context context, String petId) {
+        // ViewModel에는 Context를 보관하지 않고 앱 Context만 전달
+        _repository.loadSavedRecords(
+                context.getApplicationContext(),
+                petId
+        );
+    }
+
+    // 반려견 ID를 찾는 과정까지 Repository에 맡김
+    public void loadMySavedRecords(Context context) {_repository.loadMySavedRecords(context.getApplicationContext());}
 
     // 화면에서 저장 진행 상태를 관찰하도록 제공
     public LiveData<WalkRepository.SaveState> getSaveState() {return _repository.getSaveState();}

@@ -23,6 +23,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.naver.maps.map.MapFragment;
 import com.naver.maps.map.NaverMap;
@@ -51,6 +52,8 @@ public class WalkFragment extends Fragment {
     private NaverMap _naverMap;
     // 산책 상태를 관리하는 ViewModel을 보관.
     private WalkViewModel _viewModel;
+    // 조회한 산책 기록을 목록 항목에 연결할 Adapter
+    private WalkRecordAdapter _recordAdapter;
 
     // 좌표들을 연결해서 지도 위에 표시할 선
     private final PolylineOverlay _routeLine = new PolylineOverlay();
@@ -277,7 +280,12 @@ public class WalkFragment extends Fragment {
 
             // 저장 요청만 전달하고, 창을 닫을지는 저장 결과로 결정
             _summaryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    .setOnClickListener(v -> _viewModel.saveCompletedRecord());
+                    .setOnClickListener(v -> {
+                        // 화면 Context 대신 앱 Context를 전달
+                        _viewModel.saveCompletedRecord(
+                                requireContext().getApplicationContext()
+                        );
+                    });
 
             // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
             renderSaveState(_viewModel.getSaveState().getValue());
@@ -287,6 +295,47 @@ public class WalkFragment extends Fragment {
         _viewModel.getSaveState().observe(getViewLifecycleOwner(), state -> {
             renderSaveState(state);
         });
+
+        // XML에 추가한 기록 목록을 가져옴
+        RecyclerView recordsList = view.findViewById(R.id.walk_records_list);
+        // 현재 화면에서 사용할 Adapter 생성
+        _recordAdapter = new WalkRecordAdapter();
+
+        // RecyclerView가 이 Adapter를 통해 항목을 표시하도록 연결
+        recordsList.setAdapter(_recordAdapter);
+
+        // DB에서 조회한 기록 목록이 변경되면 실행
+        _viewModel.getSavedRecords().observe(getViewLifecycleOwner(), records -> {
+            // 아직 결과가 없거나 새 조회를 시작한 상태
+            if (records == null) {
+                return;
+            }
+
+            // 조회한 기록 목록을 Adapter에 전달
+            _recordAdapter.setRecords(records);
+
+            // 우선 Fragment까지 전달됐는지 개수로 확인
+            // 이후 이 위치에 화면의 기록 목록을 갱신하는 코드를 연결
+            Log.d("WalkLoad",
+                    "Fragment가 받은 산책 기록 수: " + records.size());
+        });
+
+        // 조회 실패 메시지를 전달받으면 사용자에게 안내
+        _viewModel.getRecordsError().observe(getViewLifecycleOwner(), message -> {
+            // 오류가 초기화된 경우에는 안내하지 않음
+            if (message == null) {
+                return;
+            }
+
+            Toast.makeText(
+                    requireContext(),
+                    message,
+                    Toast.LENGTH_SHORT
+            ).show();
+        });
+
+        // 결과와 오류를 관찰하도록 등록한 뒤 실제 조회를 시작
+        _viewModel.loadMySavedRecords(requireContext());
 
         //자식인 지도 fragment 가져오기
         MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map_fragment);
@@ -430,6 +479,12 @@ public class WalkFragment extends Fragment {
             if (_summaryDialog != null) {
                 _summaryDialog.dismiss();
                 _summaryDialog = null;
+            }
+
+            // 아직 처리할 완료 기록이 있을 때만 저장 후 목록을 다시 조회
+            // 화면 재생성으로 SUCCESS를 다시 관찰해도 중복 요청하지 않도록 확인
+            if (_viewModel.getCompletedRecord().getValue() != null) {
+                _viewModel.loadMySavedRecords(requireContext());
             }
 
             // 처리한 임시 기록을 비워 같은 창이 다시 뜨지 않게 함

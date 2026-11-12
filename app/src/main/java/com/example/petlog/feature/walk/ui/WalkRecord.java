@@ -5,6 +5,7 @@ import com.naver.maps.geometry.LatLng;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 // 종료된 산책 한 번의 결과
 public class WalkRecord {
@@ -18,6 +19,10 @@ public class WalkRecord {
 
     // 산책 중 수집한 좌표 목록
     private final List<LatLng> _route;
+
+    // 기록을 만들 때 한 번만 생성
+    // 저장을 재시도해도 같은 ID를 사용해 중복 행 생성을 막음
+    private final String _id = UUID.randomUUID().toString();
 
     public WalkRecord(
             long startedAtMillis,
@@ -42,4 +47,6 @@ public class WalkRecord {
     public long getElapsedMillis() {return _elapsedMillis;}
 
     public List<LatLng> getRoute() {return _route;}
+
+    public String getId() {return _id;}
 }
