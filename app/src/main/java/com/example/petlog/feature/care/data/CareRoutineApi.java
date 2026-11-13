@@ -12,7 +12,7 @@ import retrofit2.http.POST;
 import retrofit2.http.Query;
 
 public interface CareRoutineApi {
-    @GET("rest/v1/care_routines?select=id,pet_id,category,title,notes,period,target_count&order=created_at.asc,id.asc")
+    @GET("rest/v1/care_routines?order=created_at.asc,id.asc")
     Call<List<CareRoutineRepository.RoutineRow>> routines(@Query("pet_id") String pet,
             @Query("id") String id, @Query("limit") int limit, @Query("offset") int offset);
 

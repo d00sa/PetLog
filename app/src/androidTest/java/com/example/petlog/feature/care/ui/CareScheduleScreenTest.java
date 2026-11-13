@@ -50,10 +50,27 @@ public class CareScheduleScreenTest {
             onView(withHint("일정 이름")).perform(scrollTo(), replaceText(title), closeSoftKeyboard());
             onView(withText("날짜 선택")).perform(scrollTo(), click());
             onView(withId(android.R.id.button1)).perform(click());
+            onView(withText("일정 시간 선택")).perform(scrollTo(), click());
+            onView(isAssignableFrom(android.widget.TimePicker.class)).perform(new androidx.test.espresso.ViewAction() {
+                @Override public org.hamcrest.Matcher<android.view.View> getConstraints() {
+                    return isAssignableFrom(android.widget.TimePicker.class);
+                }
+                @Override public String getDescription() {
+                    return "Set the appointment to 23:59";
+                }
+                @Override public void perform(androidx.test.espresso.UiController controller, android.view.View view) {
+                    android.widget.TimePicker picker = (android.widget.TimePicker) view;
+                    picker.setHour(23);
+                    picker.setMinute(59);
+                }
+            });
+            onView(withId(android.R.id.button1)).perform(click());
             onView(withId(android.R.id.button1)).perform(click());
             CareScheduleViewModel.State saved = awaitReady(scenario);
             assertNotNull("Form must confirm the saved schedule: " + saved.error, saved.savedId);
-            assertTrue(repository.schedules(petId).stream().anyMatch(row -> title.equals(row.title)));
+            assertTrue(repository.schedules(petId).stream().anyMatch(row -> title.equals(row.title)
+                    && row.hasTime && row.instant().atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                    .equals(java.time.LocalTime.of(23, 59))));
 
             scenario.recreate();
             awaitReady(scenario);
