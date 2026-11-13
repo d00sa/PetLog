@@ -16,6 +16,7 @@ import androidx.navigation.ui.NavigationUI;
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.core.auth.SessionManager.Session;
 import com.example.petlog.feature.auth.ui.AuthActivity;
+import com.example.petlog.feature.care.notifications.CareGoalWorker;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 import java.time.Instant;
@@ -54,6 +55,21 @@ public class MainActivity extends AppCompatActivity {
                 bottomNavigation,
                 navController
         );
+        openCareFromNotification(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openCareFromNotification(intent);
+    }
+
+    private void openCareFromNotification(Intent intent) {
+        if (!CareGoalWorker.OPEN_CARE.equals(intent.getAction())) return;
+        BottomNavigationView navigation = findViewById(R.id.bottomNavigation);
+        navigation.setSelectedItemId(R.id.careFragment);
+        intent.setAction(null);
     }
 
     private void applyBottomNavigationInsets(BottomNavigationView navigation) {

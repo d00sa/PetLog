@@ -13,7 +13,10 @@ import com.example.petlog.feature.care.data.CareRoutineRepository.RoutineRow;
 import com.example.petlog.feature.care.data.CareRoutineRepository.RecordRow;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import com.example.petlog.feature.care.notifications.ScheduleNotificationReceiver;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -113,13 +116,23 @@ public class CareScheduleViewModel extends AndroidViewModel {
         });
     }
 
-    void add(String id, String petId, String category, String title, String notes, LocalDate date) {
-        write(petId, id, () -> schedules().addSchedule(id, petId, category, title, notes, date));
+    void add(String id, String petId, String category, String title, String notes,
+             OffsetDateTime date, String kind, Instant reminder) {
+        write(petId, current -> {
+            ScheduleRow saved = schedules().addSchedule(id, petId, category, title, notes, date,
+                    true, kind, reminder);
+            ScheduleNotificationReceiver.sync(getApplication(), saved);
+            return replaceSchedule(current, id, saved);
+        });
     }
 
-    void updateSchedule(ScheduleRow schedule, String category, String title, String notes, LocalDate date) {
+    void updateSchedule(ScheduleRow schedule, String category, String title, String notes,
+                        OffsetDateTime date, String kind, Instant reminder) {
         write(schedule.petId, current -> {
-            ScheduleRow updated = schedules().updateSchedule(schedule, category, title, notes, date);
+            ScheduleRow updated = schedules().updateSchedule(schedule, category, title, notes,
+                    date, true, kind, reminder);
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
+            ScheduleNotificationReceiver.sync(getApplication(), updated);
             return replaceSchedule(current, schedule.id, updated);
         });
     }
@@ -127,7 +140,17 @@ public class CareScheduleViewModel extends AndroidViewModel {
     void deleteSchedule(ScheduleRow schedule) {
         write(schedule.petId, current -> {
             schedules().deleteSchedule(schedule.id, schedule.petId);
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
             return replaceSchedule(current, schedule.id, null);
+        });
+    }
+
+    void completeSchedule(ScheduleRow schedule) {
+        write(schedule.petId, current -> {
+            ScheduleRow updated = schedules().completeSchedule(schedule, Instant.now());
+            if (updated != null && updated.completedAt == null) throw new IOException("Schedule changed");
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
+            return replaceSchedule(current, schedule.id, updated);
         });
     }
 
@@ -143,8 +166,8 @@ public class CareScheduleViewModel extends AndroidViewModel {
     }
 
     void addRoutine(String id, String petId, String category, String title,
-                    String notes, String period, int target) {
-        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target));
+                    String notes, String period, int target, LocalTime time) {
+        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target, time));
     }
 
     void deleteRoutine(String petId, String routineId) {
@@ -213,7 +236,21 @@ public class CareScheduleViewModel extends AndroidViewModel {
             return new State(pets, Collections.emptyList(), Collections.emptyList(),
                     Collections.emptyList(), null, false, null, null);
         }
-        return new State(pets, schedules().schedules(petId), routines().routines(petId),
+        CareScheduleRepository repository = schedules();
+        List<ScheduleRow> rows = repository.schedules(petId);
+        List<ScheduleRow> refreshed = new ArrayList<>();
+        for (ScheduleRow row : rows) {
+            Instant due = CareScheduleRepository.completionTime(row);
+            if (row.completedAt == null && !Instant.now().isBefore(due)) {
+                ScheduleRow completed = repository.completeSchedule(row, due);
+                if (completed != null) refreshed.add(completed);
+                ScheduleNotificationReceiver.cancel(getApplication(), row.id);
+            } else {
+                refreshed.add(row);
+                ScheduleNotificationReceiver.sync(getApplication(), row);
+            }
+        }
+        return new State(pets, refreshed, routines().routines(petId),
                 routines().records(petId, LocalDate.now()), petId, false, null, null);
     }
 

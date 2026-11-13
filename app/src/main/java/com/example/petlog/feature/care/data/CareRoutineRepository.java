@@ -8,6 +8,7 @@ import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +31,7 @@ public final class CareRoutineRepository {
         public String notes;
         public String period;
         @SerializedName("target_count") public int targetCount;
+        @SerializedName("preferred_time") public String preferredTime;
     }
 
     public static final class RecordRow {
@@ -78,6 +80,11 @@ public final class CareRoutineRepository {
 
     public RoutineRow addRoutine(String id, String petId, String category, String title,
                                   String notes, String period, int target) throws IOException {
+        return addRoutine(id, petId, category, title, notes, period, target, null);
+    }
+
+    public RoutineRow addRoutine(String id, String petId, String category, String title,
+                                  String notes, String period, int target, LocalTime time) throws IOException {
         requireUuid(id);
         requireUuid(petId);
         if (title.trim().isEmpty() || title.trim().length() > 60 || category.trim().isEmpty()
@@ -93,6 +100,7 @@ public final class CareRoutineRepository {
         body.addProperty("notes", notes);
         body.addProperty("period", period);
         body.addProperty("target_count", target);
+        if (time != null) body.addProperty("preferred_time", time.toString());
         try {
             execute(api.addRoutine(body));
         } catch (DatabaseException error) {

@@ -1,8 +1,14 @@
 package com.example.petlog.feature.auth.ui;
 
+import android.app.AlarmManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.TextView;
 
@@ -27,6 +33,7 @@ public final class AuthActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_auth);
+        requestExactAlarmOnFirstLaunch();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.authRoot), (view, insets) -> {
             Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
@@ -71,6 +78,25 @@ public final class AuthActivity extends AppCompatActivity {
                 message.setText(state.message);
             }
         });
+    }
+
+    private void requestExactAlarmOnFirstLaunch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+
+        SharedPreferences preferences = getSharedPreferences("notification_permissions", MODE_PRIVATE);
+        if (preferences.getBoolean("exact_alarm_requested", false)) return;
+
+        AlarmManager alarms = getSystemService(AlarmManager.class);
+        if (!alarms.canScheduleExactAlarms()) {
+            Intent settings = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.fromParts("package", getPackageName(), null));
+            try {
+                startActivity(settings);
+            } catch (ActivityNotFoundException ignored) {
+                // Some Android builds do not expose a settings screen for exact alarms.
+            }
+        }
+        preferences.edit().putBoolean("exact_alarm_requested", true).apply();
     }
 
     private void openMain() {
