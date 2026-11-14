@@ -30,4 +30,14 @@
         android:textSize="14sp"
         tools:text="산책 시간: 00:25:10" />
 
+    <!-- Adapter에서 해당 산책의 이동 거리를 표시할 영역 -->
+    <TextView
+        android:id="@+id/walk_record_distance_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="#5C524F"
+        android:textSize="14sp"
+        tools:text="이동 거리: 1.25 km" />
+
 </LinearLayout>

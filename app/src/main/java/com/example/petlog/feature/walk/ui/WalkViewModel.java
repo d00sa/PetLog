@@ -19,6 +19,9 @@ public class WalkViewModel extends ViewModel {
     // Repository의 좌표 목록을 Fragment가 관찰할 수 있도록 함
     public LiveData<List<LatLng>> getRoute() {return _repository.getRoute();}
 
+    // Repository의 누적 이동 거리를 Fragment가 관찰할 수 있도록 전달
+    public LiveData<Double> getDistanceMeters() {return _repository.getDistanceMeters();}
+
     //Fragment가 직접 접근 X -> ViewModel을 통해 경과 시간을 가져옴
     public long getElapsedMillis() {return _repository.getElapsedMillis();}
 

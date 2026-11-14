@@ -26,6 +26,8 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
     static class WalkViewHolder extends RecyclerView.ViewHolder {
         final TextView dateText;
         final TextView durationText;
+        // 기록 한 건의 이동 거리를 표시할 TextView
+        final TextView distanceText;
 
         // itemView는 item_walk_record.xml로 만든 한 줄의 화면
         WalkViewHolder(View itemView) {
@@ -33,9 +35,10 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
 
             // 산책 날짜를 표시할 TextView
             dateText = itemView.findViewById(R.id.walk_record_date_text);
-
             // 산책 시간을 표시할 TextView
             durationText = itemView.findViewById(R.id.walk_record_duration_text);
+            //이동 거리을 표시할 TextView
+            distanceText = itemView.findViewById(R.id.walk_record_distance_text);
         }
     }
 
@@ -62,10 +65,35 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
         // 항목 화면은 재사용되므로 이전 내용을 비워둠
         holder.dateText.setText("");
         holder.durationText.setText("");
+        holder.distanceText.setText("");
+
+        // 거리 값이 있는 숫자 데이터일 때만 표시
+        if (record != null &&
+            record.has("distance_m") &&
+            record.get("distance_m").isJsonPrimitive() &&
+            record.getAsJsonPrimitive("distance_m").isNumber()) {
+
+            double meters = record.get("distance_m").getAsDouble();
+
+            // 잘못된 거리 값은 표시하지 않음
+            if (!Double.isNaN(meters)
+                    && !Double.isInfinite(meters)
+                    && meters >= 0.0) {
+
+                // DB의 미터 단위를 화면 표시용 km로 변환
+                holder.distanceText.setText(String.format(
+                        java.util.Locale.getDefault(),
+                        "이동 거리: %.2f km",
+                        meters / 1000.0
+                ));
+            }
+        }
+
 
         // 시작 시각이 없으면 날짜를 표시하지 않음
-        if (record == null || !record.has("started_at")
-                           || record.get("started_at").isJsonNull()) {
+        if (record == null ||
+           !record.has("started_at") ||
+            record.get("started_at").isJsonNull()) {
             return;
         }
 

@@ -41,6 +41,11 @@ public class WalkRepository {
 
     // 경로를 구성하는 좌표 목록
     private final MutableLiveData<List<LatLng>> _route = new MutableLiveData<>(new ArrayList<>());
+
+    // 산책 중 누적 이동 거리, 단위는 미터(m)
+    // 화면에서 거리 변화를 관찰할 수 있도록 LiveData로 보관
+    private final MutableLiveData<Double> _distanceMeters = new MutableLiveData<>(0.0);
+
     // 실제 시작 시각, 날짜·시각 표시와 기록 저장에 사용
     private final MutableLiveData<Long> _startedAtMillis = new MutableLiveData<>(0L);
 
@@ -75,6 +80,10 @@ public class WalkRepository {
     // ViewModel이 좌표 목록의 변화를 관찰할 수 있도록 제공
     public LiveData<List<LatLng>> getRoute() {return _route;}
 
+    // ViewModel이 누적 이동 거리의 변화를 관찰할 수 있도록 제공
+    public LiveData<Double> getDistanceMeters() {return _distanceMeters;}
+
+
     // ViewModel이 완료된 산책 결과를 화면에 전달할 때 사용
     public LiveData<WalkRecord> getCompletedRecord() {return _completedRecord;}
 
@@ -98,6 +107,23 @@ public class WalkRepository {
         _route.setValue(updatedRoute);
     }
 
+    // Service에서 전달한 구간 거리를 미터 단위로 누적
+    public void addDistance(double distanceMeters) {
+        // 잘못된 값이나 0 이하의 거리는 누적하지 않음
+        if (Double.isNaN(distanceMeters) ||
+            Double.isInfinite(distanceMeters) ||
+            distanceMeters <= 0.0) {
+            return;
+        }
+
+        // 지금까지 누적된 거리를 가져옴
+        Double currentDistance = _distanceMeters.getValue();
+        double total = currentDistance == null ? 0.0 : currentDistance;
+
+        // 새 구간 거리를 더하고 관찰자에게 변경을 전달
+        _distanceMeters.setValue(total + distanceMeters);
+    }
+
     // 이전 경로를 빈 목록으로 교체, 화면에도 변경을 전달하도록 함
     public void clearRoute() {
         _route.setValue(new ArrayList<>());
@@ -107,6 +133,9 @@ public class WalkRepository {
     public void startTimeRecording() {
         // 새 산책이므로 이전 결과를 초기화
         _finalElapsedMillis = 0L;
+
+        // 새 산책은 이전 산책의 누적 거리와 분리해서 0m부터 측정
+        _distanceMeters.setValue(0.0);
 
         //경과 시간을 계산할 기준값을 기록하고 측정 시작
         _startedAtElapsedRealtime = SystemClock.elapsedRealtime();
@@ -149,6 +178,7 @@ public class WalkRepository {
                 _startedAtMillis.getValue(),
                 endedAtMillis,
                 _finalElapsedMillis,
+                _distanceMeters.getValue(),
                 _route.getValue()
         );
 
@@ -378,6 +408,9 @@ public class WalkRepository {
         // 산책 종료 시 확정한 실제 경과 시간을 밀리초 단위로 저장
         body.addProperty("elapsed_ms", record.getElapsedMillis());
 
+        // 산책 종료 시 확정한 이동 거리를 미터 단위로 DB에 저장
+        body.addProperty("distance_m", record.getDistanceMeters());
+
         // 이동 순서대로 좌표를 담을 JSON 배열
         JsonArray routeArray = new JsonArray();
         // 완료 기록에 보관한 경로를 순서대로 읽음
@@ -395,6 +428,7 @@ public class WalkRepository {
         // 문자열이 아닌 JSON 배열 자체를 route에 넣기
         body.add("route", routeArray);
 
+        Log.d("body",body.toString());
         return body;
     }
 

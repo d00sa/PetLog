@@ -235,6 +235,25 @@ public class WalkFragment extends Fragment {
             stopButton.setEnabled(isWalking);
         });
 
+        // 산책 화면에서 이동 거리를 표시할 TextView를 찾음
+        TextView distanceText = view.findViewById(R.id.walk_distance_text);
+
+        // 누적 이동 거리가 바뀔 때마다 화면을 갱신
+        _viewModel.getDistanceMeters().observe(getViewLifecycleOwner(), distance -> {
+            if (distance == null)
+                return;
+
+            // Repository는 미터 단위이므로 화면 표시용으로 km로 변환
+            double kilometers = distance / 1000.0;
+
+            // 소수점 두 자리까지 표시, 예: 1.25 km
+            distanceText.setText(String.format(
+                    Locale.getDefault(),
+                    "%.2f km",
+                    kilometers
+            ));
+        });
+
         // 좌표 목록이 변경되면 실행
         _viewModel.getRoute().observe(getViewLifecycleOwner(), route -> {
             //경로선 다시 그리기
