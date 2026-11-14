@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App size groupings use typical adult sizes. See the AKC Breed Weight Chart and TICA breed profiles. -->
+    <string-array name="pet_dog_small">
+        <item>치와와</item>
+        <item>말티즈</item>
+        <item>포메라니안</item>
+        <item>토이 푸들</item>
+        <item>미니어처 푸들</item>
+        <item>시추</item>
+        <item>요크셔테리어</item>
+        <item>비숑 프리제</item>
+        <item>미니어처 닥스훈트</item>
+        <item>파피용</item>
+        <item>미니어처 슈나우저</item>
+        <item>보스턴 테리어</item>
+    </string-array>
+    <string-array name="pet_dog_medium">
+        <item>비글</item>
+        <item>웰시 코기 (펨브로크)</item>
+        <item>프렌치 불도그</item>
+        <item>시바견</item>
+        <item>보더 콜리</item>
+        <item>코커 스패니얼</item>
+        <item>휘핏</item>
+        <item>잉글리시 불도그</item>
+        <item>시베리안 허스키</item>
+    </string-array>
+    <string-array name="pet_dog_large">
+        <item>골든 리트리버</item>
+        <item>래브라도 리트리버</item>
+        <item>저먼 셰퍼드</item>
+        <item>스탠더드 푸들</item>
+        <item>사모예드</item>
+        <item>도베르만</item>
+        <item>로트와일러</item>
+        <item>달마티안</item>
+        <item>그레이트 데인</item>
+        <item>버니즈 마운틴 독</item>
+        <item>아키타</item>
+    </string-array>
+    <string-array name="pet_cat_small">
+        <item>싱가푸라</item>
+        <item>코니시 렉스</item>
+        <item>데본 렉스</item>
+    </string-array>
+    <string-array name="pet_cat_medium">
+        <item>아메리칸 쇼트헤어</item>
+        <item>아비시니안</item>
+        <item>러시안 블루</item>
+        <item>샴</item>
+        <item>페르시안</item>
+        <item>스코티시 폴드</item>
+        <item>스핑크스</item>
+        <item>벵갈</item>
+    </string-array>
+    <string-array name="pet_cat_large">
+        <item>메인쿤</item>
+        <item>랙돌</item>
+        <item>노르웨이 숲</item>
+        <item>시베리안</item>
+        <item>브리티시 쇼트헤어</item>
+    </string-array>
+</resources>

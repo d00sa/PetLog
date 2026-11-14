@@ -53,4 +53,8 @@ public class WalkViewModel extends ViewModel {
 
     // 화면에서 저장 진행 상태를 관찰하도록 제공
     public LiveData<WalkRepository.SaveState> getSaveState() {return _repository.getSaveState();}
+
+    List<WalkRepository.PetChoice> savePetChoices() { return _repository.savePetChoices(); }
+    void selectPetForSave(int position) { _repository.selectPetForSave(position); }
+    void cancelPetSelection() { _repository.cancelPetSelection(); }
 }

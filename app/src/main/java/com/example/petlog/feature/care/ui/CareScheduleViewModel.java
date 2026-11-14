@@ -102,20 +102,6 @@ public class CareScheduleViewModel extends AndroidViewModel {
         });
     }
 
-    void createTestPet() {
-        State current = state.getValue();
-        if (current.busy) return;
-        state.setValue(current.status(true, null, null));
-        worker.execute(() -> {
-            try {
-                PetRow pet = schedules().ensureTestPet();
-                publish(load(schedules().pets(), pet.id));
-            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
-                publish(current.status(false, message(error), null));
-            }
-        });
-    }
-
     void add(String id, String petId, String category, String title, String notes,
              OffsetDateTime date, String kind, Instant reminder) {
         write(petId, current -> {
