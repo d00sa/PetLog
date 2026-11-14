@@ -42,4 +42,11 @@ public interface WalkApi {
             // "eq.반려견UUID"를 전달하여 해당 반려견의 기록만 조회
             @Query("pet_id") String petFilter
     );
+
+    // 선택한 산책 기록 한 건의 ID와 이동 경로만 조회
+    @GET("rest/v1/walks?select=id,route&limit=1")
+    Call<List<JsonObject>> getWalkRoute(
+            // "eq.산책기록UUID" 형식으로 전달
+            @Query("id") String recordFilter
+    );
 }

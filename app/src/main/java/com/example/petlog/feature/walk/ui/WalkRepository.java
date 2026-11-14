@@ -59,6 +59,10 @@ public class WalkRepository {
     // 초기값 null은 아직 조회 결과가 없다는 의미
     private final MutableLiveData<List<JsonObject>> _savedRecords = new MutableLiveData<>();
 
+    // 목록에서 선택한 산책 기록의 경로 조회 결과
+    // 현재 산책 중인 _route와 별도로 보관
+    private final MutableLiveData<JsonObject> _selectedRecordRoute = new MutableLiveData<>();
+
     // 조회 실패를 화면에 전달하기 위한 메시지
     // 저장 상태와 조회 상태는 별도로 관리
     private final MutableLiveData<String> _recordsError = new MutableLiveData<>();
@@ -79,6 +83,9 @@ public class WalkRepository {
 
     // ViewModel이 좌표 목록의 변화를 관찰할 수 있도록 제공
     public LiveData<List<LatLng>> getRoute() {return _route;}
+
+    // ViewModel에서 선택한 기록의 경로 조회 결과를 관찰하도록 제공
+    public LiveData<JsonObject> getSelectedRecordRoute() {return _selectedRecordRoute;}
 
     // ViewModel이 누적 이동 거리의 변화를 관찰할 수 있도록 제공
     public LiveData<Double> getDistanceMeters() {return _distanceMeters;}
@@ -367,6 +374,78 @@ public class WalkRepository {
                             "연결 상태와 로그인을 확인해주세요.");
                 }
             });
+        } catch (IllegalStateException error) {
+            _recordsError.setValue("서버 연결 설정을 확인해주세요.");
+        }
+    }
+
+    // 선택한 산책 기록 ID로 경로를 조회
+    public void loadWalkRoute(Context context, String recordId) {
+        // 이전에 선택한 기록의 경로와 오류를 초기화
+        _selectedRecordRoute.setValue(null);
+        _recordsError.setValue(null);
+
+        if (recordId == null || recordId.trim().isEmpty()) {
+            _recordsError.setValue("산책 기록 ID가 없습니다.");
+            return;
+        }
+
+        try {
+            // 기존 로그인 세션을 사용하는 인증 API 생성
+            WalkApi api = createWalkApi(context);
+
+            // 반려견 ID가 아니라 산책 기록의 ID로 조회
+            api.getWalkRoute("eq." + recordId).enqueue(
+                    new Callback<List<JsonObject>>() {
+                        @Override
+                        public void onResponse(
+                                Call<List<JsonObject>> call,
+                                Response<List<JsonObject>> response) {
+
+                            List<JsonObject> records = response.body();
+
+                            if (!response.isSuccessful() || records == null) {
+                                if (response.errorBody() != null) {
+                                    response.errorBody().close();
+                                }
+
+                                _recordsError.setValue(
+                                        "산책 경로를 불러오지 못했습니다.");
+                                return;
+                            }
+
+                            // 삭제되었거나 조회할 수 없는 기록일 수 있음
+                            if (records.isEmpty()) {
+                                _recordsError.setValue("조회할 수 있는 산책 기록이 없습니다.");
+                                return;
+                            }
+
+                            JsonObject result = records.get(0);
+
+                            // 응답이 요청한 기록이고 경로가 배열인지 확인
+                            if (result == null
+                                    || !result.has("id")
+                                    || !result.get("id").isJsonPrimitive()
+                                    || !recordId.equals(result.get("id").getAsString())
+                                    || !result.has("route")
+                                    || !result.get("route").isJsonArray()) {
+
+                                _recordsError.setValue("저장된 경로 정보가 없습니다.");
+                                return;
+                            }
+
+                            // 기록 ID와 경로 배열을 함께 보관
+                            _selectedRecordRoute.setValue(result);
+                        }
+
+                        @Override
+                        public void onFailure(
+                                Call<List<JsonObject>> call,
+                                Throwable error) {
+
+                            _recordsError.setValue("경로 조회 중 연결 또는 인증 오류가 발생했습니다.");
+                        }
+                    });
         } catch (IllegalStateException error) {
             _recordsError.setValue("서버 연결 설정을 확인해주세요.");
         }

@@ -56,4 +56,13 @@ public class WalkViewModel extends ViewModel {
 
     // 화면에서 저장 진행 상태를 관찰하도록 제공
     public LiveData<WalkRepository.SaveState> getSaveState() {return _repository.getSaveState();}
+
+    // Fragment에서 선택한 산책 기록의 경로 조회를 요청
+    public void loadWalkRoute(Context context, String recordId) {
+        // Context는 보관하지 않고 앱 Context로 전달
+        _repository.loadWalkRoute(context.getApplicationContext(), recordId);
+    }
+
+    // Repository의 경로 조회 결과를 Fragment가 관찰하도록 제공
+    public LiveData<JsonObject> getSelectedRecordRoute() {return _repository.getSelectedRecordRoute();}
 }

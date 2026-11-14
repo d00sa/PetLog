@@ -42,6 +42,21 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
         }
     }
 
+    // 목록에서 선택한 산책 기록을 Fragment에 전달할 콜백
+    public interface OnRecordClickListener {
+
+        // record는 사용자가 누른 항목의 산책 기록
+        void onRecordClick(JsonObject record);
+    }
+
+    // Fragment에서 전달받은 클릭 콜백을 보관
+    private OnRecordClickListener _onRecordClickListener;
+
+    // Fragment가 기록 클릭 시 실행할 동작을 등록할 때 호출
+    public void setOnRecordClickListener(OnRecordClickListener listener) {
+        _onRecordClickListener = listener;
+    }
+
     // 화면에 표시할 산책 기록 목록
     private final List<JsonObject> _records = new ArrayList<>();
 
@@ -61,6 +76,14 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
     public void onBindViewHolder(@NonNull WalkViewHolder holder, int position) {
         // position은 현재 표시할 항목의 위치이며 0부터 시작
         JsonObject record = _records.get(position);
+
+        // 이 항목 전체를 누르면 해당 산책 기록을 콜백으로 전달
+        holder.itemView.setOnClickListener(v -> {
+            // Fragment에서 콜백을 등록했고 기록이 있을 때만 실행
+            if (_onRecordClickListener != null && record != null) {
+                _onRecordClickListener.onRecordClick(record);
+            }
+        });
 
         // 항목 화면은 재사용되므로 이전 내용을 비워둠
         holder.dateText.setText("");
