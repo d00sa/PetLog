@@ -65,4 +65,7 @@ public class WalkViewModel extends ViewModel {
 
     // Repository의 경로 조회 결과를 Fragment가 관찰하도록 제공
     public LiveData<JsonObject> getSelectedRecordRoute() {return _repository.getSelectedRecordRoute();}
+    List<WalkRepository.PetChoice> savePetChoices() { return _repository.savePetChoices(); }
+    void selectPetForSave(int position) { _repository.selectPetForSave(position); }
+    void cancelPetSelection() { _repository.cancelPetSelection(); }
 }

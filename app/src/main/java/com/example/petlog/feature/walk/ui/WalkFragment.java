@@ -140,6 +140,7 @@ public class WalkFragment extends Fragment {
 
     // 화면이 제거될 때 선택 창도 정리하기 위해 보관
     private AlertDialog _summaryDialog;
+    private AlertDialog savePetDialog;
 
     /****************************************************** Life Cycle ******************************************************/
     @Override
@@ -216,6 +217,11 @@ public class WalkFragment extends Fragment {
     public void onDestroyView() {
         // 화면을 떠나면 이전 화면에서 예약한 지도 복귀 작업을 취소
         _mapReturnHandler.removeCallbacks(_returnToLocation);
+
+        if (savePetDialog != null) {
+            savePetDialog.dismiss();
+            savePetDialog = null;
+        }
 
         // 제거되는 화면에 선택 창이 남지 않도록 닫고 참조를 해제
         if (_summaryDialog != null) {
@@ -1064,14 +1070,16 @@ public class WalkFragment extends Fragment {
         if (_summaryDialog == null || !_summaryDialog.isShowing())
             return;
 
+        boolean choosingPet = state == WalkRepository.SaveState.CHOOSE_PET;
         boolean saving = state == WalkRepository.SaveState.SAVING;
+        if (choosingPet) showSavePetDialog();
 
         // 새 레이아웃의 버튼을 찾아 저장 중에는 두 버튼 모두 비활성화
         Button saveButton = _summaryDialog.findViewById(R.id.walk_summary_save_button);
         Button discardButton = _summaryDialog.findViewById(R.id.walk_summary_discard_button);
 
-        saveButton.setEnabled(!saving);
-        discardButton.setEnabled(!saving);
+        saveButton.setEnabled(!saving && !choosingPet);
+        discardButton.setEnabled(!saving && !choosingPet);
 
         if (saving) {
             _summaryDialog.setTitle("저장 중입니다");
@@ -1081,5 +1089,19 @@ public class WalkFragment extends Fragment {
         } else {
             _summaryDialog.setTitle("산책 완료");
         }
+    }
+
+    private void showSavePetDialog() {
+        if (savePetDialog != null) return;
+        List<WalkRepository.PetChoice> choices = _viewModel.savePetChoices();
+        String[] names = new String[choices.size()];
+        for (int i = 0; i < names.length; i++) names[i] = choices.get(i).name;
+        savePetDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.walk_choose_pet)
+                .setItems(names, (dialog, which) -> _viewModel.selectPetForSave(which))
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> _viewModel.cancelPetSelection())
+                .setOnCancelListener(dialog -> _viewModel.cancelPetSelection())
+                .show();
+        savePetDialog.setOnDismissListener(dialog -> savePetDialog = null);
     }
 }

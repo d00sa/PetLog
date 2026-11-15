@@ -8,7 +8,16 @@
     <fragment
         android:id="@+id/petFragment"
         android:name="com.example.petlog.feature.pet.ui.PetFragment"
-        android:label="반려견"/>
+        android:label="반려견">
+        <action
+            android:id="@+id/action_petFragment_to_petEditorFragment"
+            app:destination="@id/petEditorFragment"/>
+    </fragment>
+
+    <fragment
+        android:id="@+id/petEditorFragment"
+        android:name="com.example.petlog.feature.pet.ui.PetEditorFragment"
+        android:label="@string/pet_register"/>
 
     <fragment
         android:id="@+id/careFragment"

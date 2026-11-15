@@ -28,13 +28,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.nav_host_fragment), (v, insets) -> {
-                    Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
 
-                    v.setPadding(systemBars.left, systemBars.top, systemBars.right, 0);
-                    return insets;
-                }
-        );
 
         NavHostFragment navHostFragment =
                 (NavHostFragment) getSupportFragmentManager()
@@ -55,6 +49,20 @@ public class MainActivity extends AppCompatActivity {
                 bottomNavigation,
                 navController
         );
+        View navHost = findViewById(R.id.nav_host_fragment);
+        ViewCompat.setOnApplyWindowInsetsListener(navHost, (view, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets editorBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
+                    | WindowInsetsCompat.Type.ime());
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right,
+                    bottomNavigation.getVisibility() == View.GONE ? editorBottom.bottom : 0);
+            return insets;
+        });
+        navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
+            bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
+                    ? View.GONE : View.VISIBLE);
+            ViewCompat.requestApplyInsets(navHost);
+        });
         openCareFromNotification(getIntent());
     }
 

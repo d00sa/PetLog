@@ -31,6 +31,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.example.petlog.R;
 import com.example.petlog.BuildConfig;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.example.petlog.feature.care.notifications.CareGoalNotifications;
 import com.example.petlog.feature.care.notifications.CareGoalWorker;
 import com.example.petlog.feature.care.notifications.ReminderKind;
@@ -299,10 +300,13 @@ public class CareFragment extends Fragment {
         controls.addView(refresh);
         if (state.petId != null) addNotificationTests(controls, state);
         if (state.pets.isEmpty() && !state.busy) {
-            addEmpty(list, "등록된 DB 반려견이 없어요.");
-            MaterialButton create = pill("테스트 반려견 만들기", YELLOW);
-            create.setOnClickListener(v -> cloud.createTestPet());
-            controls.addView(create);
+            addEmpty(list, "등록된 반려견이 없어요.");
+            MaterialButton register = pill("반려견 탭으로 이동", YELLOW);
+            register.setOnClickListener(v -> {
+                BottomNavigationView tabs = requireActivity().findViewById(R.id.bottomNavigation);
+                tabs.setSelectedItemId(R.id.petFragment);
+            });
+            controls.addView(register);
         }
         view.findViewById(R.id.care_add_schedule).setEnabled(!state.busy && state.petId != null);
         view.findViewById(R.id.care_add_routine).setEnabled(!state.busy && state.petId != null);

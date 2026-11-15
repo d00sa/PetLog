@@ -16,7 +16,9 @@ import com.google.gson.JsonObject;
 import java.time.Instant;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 import android.util.Log;
 
@@ -29,6 +31,7 @@ public class WalkRepository {
     public enum SaveState {
         IDLE,     // 아직 저장 요청을 하지 않은 상태
         SAVING,   // 저장 결과를 기다리는 상태
+        CHOOSE_PET,
         SUCCESS,  // DB 저장이 성공한 상태
         ERROR     // 저장에 실패해 재시도가 필요한 상태
     }
@@ -54,6 +57,19 @@ public class WalkRepository {
 
     // 저장 상태가 바뀌면 ViewModel을 통해 화면에 알림
     private final MutableLiveData<SaveState> _saveState = new MutableLiveData<>(SaveState.IDLE);
+
+    private List<PetChoice> savePetChoices = Collections.emptyList();
+    private Consumer<String> pendingPetSelection;
+
+    static final class PetChoice {
+        final String id;
+        final String name;
+
+        PetChoice(String id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+    }
 
     // DB에서 조회한 산책 기록 목록
     // 초기값 null은 아직 조회 결과가 없다는 의미
@@ -196,12 +212,40 @@ public class WalkRepository {
     }
 
     // 저장하지 않을 임시 완료 기록을 비움
-    public void discardCompletedRecord() {_completedRecord.setValue(null);}
+    public void discardCompletedRecord() {
+        if (_saveState.getValue() == SaveState.CHOOSE_PET) cancelPetSelection();
+        _completedRecord.setValue(null);
+    }
+
+    List<PetChoice> savePetChoices() {
+        return savePetChoices;
+    }
+
+    void selectPetForSave(int position) {
+        if (_saveState.getValue() != SaveState.CHOOSE_PET || pendingPetSelection == null
+                || position < 0 || position >= savePetChoices.size()) return;
+        String petId = savePetChoices.get(position).id;
+        Consumer<String> selection = pendingPetSelection;
+        clearPetSelection();
+        _saveState.setValue(SaveState.SAVING);
+        selection.accept(petId);
+    }
+
+    void cancelPetSelection() {
+        if (_saveState.getValue() != SaveState.CHOOSE_PET) return;
+        clearPetSelection();
+        _saveState.setValue(SaveState.IDLE);
+    }
+
+    private void clearPetSelection() {
+        pendingPetSelection = null;
+        savePetChoices = Collections.emptyList();
+    }
 
     // 현재 임시 완료 기록의 저장을 요청
     public void saveCompletedRecord(Context context) {
         // 저장 중이라면 중복 요청을 막음
-        if (_saveState.getValue() == SaveState.SAVING) return;
+        if (_saveState.getValue() == SaveState.SAVING || _saveState.getValue() == SaveState.CHOOSE_PET) return;
 
         // 저장할 기록이 있는지 확인
         WalkRecord record = _completedRecord.getValue();
@@ -268,22 +312,24 @@ public class WalkRepository {
     // 전달받은 반려견 ID로 저장된 산책 기록을 조회
     // Fragment에서 직접 통신하지 않고 Repository에서 처리
     public void loadSavedRecords(Context context, String petId) {
-        // 이전 조회 결과와 오류를 비워 다른 반려견의 기록이 남지 않게 함
-        _savedRecords.setValue(null);
-        _recordsError.setValue(null);
-
-        // 반려견 ID가 없으면 잘못된 요청을 보내지 않음
         if (petId == null || petId.trim().isEmpty()) {
-            _recordsError.setValue("반려견을 먼저 선택해주세요.");
+            _savedRecords.setValue(null);
+            _recordsError.setValue("반려동물을 먼저 선택해주세요.");
             return;
         }
+        loadRecords(context, "eq." + petId);
+    }
+
+    private void loadRecords(Context context, String petFilter) {
+        _savedRecords.setValue(null);
+        _recordsError.setValue(null);
 
         try {
             // 저장할 때와 동일한 인증 API 생성 코드를 재사용
             WalkApi api = createWalkApi(context);
 
             // enqueue()를 호출하면 비동기로 서버에 조회 요청을 보냄
-            api.getWalks("eq." + petId).enqueue(
+            api.getWalks(petFilter).enqueue(
                     new Callback<List<JsonObject>>() {
                         @Override
                         public void onResponse(
@@ -534,39 +580,23 @@ public class WalkRepository {
                             return;
                         }
 
-                        // 우선 반려견 목록이 전달되는지 개수로 확인
-                        Log.d("WalkSave", "조회된 반려견 수: " + pets.size());
-
-                        // 반려견이 없거나 여러 마리라면 임의의 ID를 넣지 X
-                        //추후에 선택을 만들어야할 듯?
-                        if (pets.size() != 1) {
-                            Log.w("WalkSave",
-                                    "반려견 등록 또는 선택이 필요합니다.");
+                        List<PetChoice> choices = petChoices(pets);
+                        if (choices.isEmpty()) {
                             _saveState.setValue(SaveState.ERROR);
                             return;
                         }
-
-                        // 정확히 한 마리인 경우에만 해당 반려견을 사용
-                        JsonObject pet = pets.get(0);
-
-                        // 반려견 ID가 정상적으로 포함됐는지 확인
-                        if (pet == null || !pet.has("id") || pet.get("id").isJsonNull()) {
-                            Log.w("WalkSave", "반려견 ID가 없습니다.");
-                            _saveState.setValue(SaveState.ERROR);
-                            return;
+                        Consumer<String> save = petId -> {
+                            body.addProperty("pet_id", petId);
+                            insertWalk(api, body);
+                        };
+                        if (choices.size() == 1) {
+                            save.accept(choices.get(0).id);
+                        } else {
+                            savePetChoices = choices;
+                            // 선택이 끝나면 이미 만든 기록 본문에 반려동물 ID를 붙여 이어서 저장합니다.
+                            pendingPetSelection = save;
+                            _saveState.setValue(SaveState.CHOOSE_PET);
                         }
-
-                        // 사용자 ID가 아닌, pets 테이블의 id를 가져옴
-                        String petId = pet.get("id").getAsString();
-
-                        // 시작·종료 시각이 담긴 JSON에 반려견 ID를 추가
-                        body.addProperty("pet_id", petId);
-
-                        Log.d("WalkSave", "저장할 JSON에 pet_id 연결 완료");
-
-                        // 반려견 ID까지 포함된 JSON을 실제로 저장
-                        // 최종 결과가 올 때까지 SAVING 상태를 유지
-                        insertWalk(api, body);
                     }
 
                     @Override
@@ -639,28 +669,14 @@ public class WalkRepository {
                             return;
                         }
 
-                        // 현재 저장 기능과 동일하게 한 마리일 때만 진행
-                        // 여러 마리라면 선택 기능이 필요하므로 임의로 고르지 않음
-                        if (pets.size() != 1) {
-                            _recordsError.setValue("반려견 등록 또는 선택이 필요합니다.");
+                        List<PetChoice> choices = petChoices(pets);
+                        if (choices.isEmpty()) {
+                            _savedRecords.setValue(Collections.emptyList());
                             return;
                         }
-
-                        JsonObject pet = pets.get(0);
-
-                        // 사용자 ID가 아닌 반려견 자체의 ID를 확인
-                        if (pet == null
-                                || !pet.has("id")
-                                || pet.get("id").isJsonNull()) {
-
-                            _recordsError.setValue("반려견 ID를 확인하지 못했습니다.");
-                            return;
-                        }
-
-                        String petId = pet.get("id").getAsString();
-
-                        // 앞에서 작성한 산책 기록 조회 메서드를 재사용
-                        loadSavedRecords(appContext, petId);
+                        List<String> ids = new ArrayList<>();
+                        for (PetChoice choice : choices) ids.add(choice.id);
+                        loadRecords(appContext, "in.(" + String.join(",", ids) + ")");
                     }
 
                     @Override
@@ -671,5 +687,16 @@ public class WalkRepository {
                         _recordsError.setValue("반려견 조회 중 연결 또는 인증 오류가 발생했습니다.");
                     }
                 });
+    }
+
+    private static List<PetChoice> petChoices(List<JsonObject> pets) {
+        List<PetChoice> choices = new ArrayList<>();
+        for (JsonObject pet : pets) {
+            if (pet != null && pet.has("id") && !pet.get("id").isJsonNull()
+                    && pet.has("name") && !pet.get("name").isJsonNull()) {
+                choices.add(new PetChoice(pet.get("id").getAsString(), pet.get("name").getAsString()));
+            }
+        }
+        return choices;
     }
 }

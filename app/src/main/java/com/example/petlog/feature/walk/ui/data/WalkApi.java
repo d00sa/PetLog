@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.List;
 
 import retrofit2.http.GET;
+import retrofit2.http.HEAD;
 import retrofit2.http.Query;
 import retrofit2.Call;
 import retrofit2.http.Body;
@@ -32,6 +33,11 @@ public interface WalkApi {
     Call<List<JsonObject>> getPets(
             @Query("owner_id") String ownerFilter
     );
+
+    @Headers("Prefer: count=exact")
+    @HEAD("rest/v1/walks?select=id")
+    Call<Void> countWalks(@Query("pet_id") String petFilter,
+                          @Query("and") String dateFilter);
 
     // 해당 반려견의 산책 기록을 최근 시작 시각 순서로 조회
     // 목록에 표시할 정보만 가져오고, 경로 좌표는 이후 상세 조회에서 가져옴

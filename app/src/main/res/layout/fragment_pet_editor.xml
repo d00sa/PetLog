@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/Theme.PetLog.Profile"
+    android:background="@color/pet_surface"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="16dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:paddingTop="10dp"
+            android:paddingBottom="18dp">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                style="@style/PetTitle"
+                android:text="@string/pet_brand"
+                android:layout_weight="1" />
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/pet_avatar"
+                android:padding="12dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_pet"
+                app:tint="@color/pet_accent" />
+        </LinearLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            style="@style/PetTitle"
+            android:id="@+id/petEditorTitle"
+            android:text="@string/pet_register"
+            android:layout_marginBottom="16dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="22dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/pet_card">
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:id="@+id/editPetNameField"
+                android:layout_marginTop="12dp"
+                android:hint="@string/pet_name">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:id="@+id/editPetName"
+                    android:inputType="textCapSentences"
+                    android:maxLength="100"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:textColor="@color/pet_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView
+                style="@style/PetCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:labelFor="@id/editPetSpecies"
+                android:text="@string/pet_species" />
+            <androidx.appcompat.widget.AppCompatSpinner
+                android:id="@+id/editPetSpecies"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:saveEnabled="false"
+                android:spinnerMode="dropdown" />
+            <TextView
+                style="@style/PetCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:labelFor="@id/editPetSize"
+                android:text="@string/pet_size" />
+            <androidx.appcompat.widget.AppCompatSpinner
+                android:id="@+id/editPetSize"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:saveEnabled="false"
+                android:spinnerMode="dropdown" />
+            <TextView
+                style="@style/PetCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:labelFor="@id/editPetBreed"
+                android:text="@string/pet_breed" />
+            <androidx.appcompat.widget.AppCompatSpinner
+                android:id="@+id/editPetBreed"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:saveEnabled="false"
+                android:spinnerMode="dropdown" />
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/editPetWeightField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="@string/pet_weight"
+                app:suffixText="@string/pet_kg">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/editPetWeight"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="numberDecimal"
+                    android:maxLength="6"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:textColor="@color/pet_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView
+                style="@style/PetCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/pet_birth_date" />
+            <include
+                android:id="@+id/editPetBirthFields"
+                layout="@layout/pet_date_fields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                style="@style/PetCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/pet_adoption_date" />
+            <include
+                android:id="@+id/editPetAdoptionFields"
+                layout="@layout/pet_date_fields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/PetBody"
+                android:id="@+id/petSaveError"
+                android:textColor="#BA1A1A"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone"
+                android:layout_marginTop="12dp" />
+            <ProgressBar
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:id="@+id/petSaving"
+                android:layout_gravity="center_horizontal"
+                android:indeterminateTint="@color/pet_accent"
+                android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/PetButton"
+                android:id="@+id/petSave"
+                android:text="@string/pet_save"
+                android:layout_marginTop="16dp" />
+            <com.google.android.material.button.MaterialButton
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/PetButton"
+                android:id="@+id/petCancel"
+                android:text="@string/pet_cancel"
+                app:backgroundTint="@color/pet_tile_color"
+                android:textColor="@color/pet_muted" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

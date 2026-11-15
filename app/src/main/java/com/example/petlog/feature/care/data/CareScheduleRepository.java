@@ -82,17 +82,17 @@ public final class CareScheduleRepository {
     }
 
     public PetRow ensureTestPet() throws IOException {
-        // 테스트 반려견 생성은 화면의 명시적인 버튼이나 opt-in 테스트에서만 호출합니다.
+        // Opt-in DB 테스트에서 기존 프로필을 먼저 사용합니다.
         List<PetRow> owned = pets();
-        for (PetRow pet : owned) {
-            if (TEST_PET_NAME.equals(pet.name)) return pet;
-        }
+        if (!owned.isEmpty()) return owned.get(0);
         String owner = userId();
         JsonObject body = new JsonObject();
         body.addProperty("id", UUID.randomUUID().toString());
         body.addProperty("owner_id", owner);
         body.addProperty("name", TEST_PET_NAME);
         body.addProperty("species", "dog");
+        body.addProperty("breed", "믹스견");
+        body.addProperty("birth_date", "2020-01-01");
         List<PetRow> created = execute(api.createPet(body));
         if (created.size() != 1) throw new IOException("Created pet is unavailable");
         return created.get(0);
