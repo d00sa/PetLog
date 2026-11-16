@@ -79,6 +79,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.work.runtime)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)

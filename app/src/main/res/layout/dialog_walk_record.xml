@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 저장된 산책 기록을 보여주는 요약창 -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/walk_record_summary_title"
+        android:textColor="#382F2D"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <!-- Fragment에서 선택한 기록의 시작·종료 날짜와 시각을 표시 -->
+    <TextView
+        android:id="@+id/walk_record_times_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:lineSpacingExtra="6dp"
+        android:textColor="#5C524F"
+        android:textSize="14sp"
+        tools:text="시작: 2026. 11. 14. 오후 2:00\n종료: 2026. 11. 14. 오후 2:25" />
+
+    <!-- 다음 단계에서 이 영역에 과거 경로용 지도를 추가 -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="180dp"
+        android:layout_marginTop="16dp"
+        app:cardBackgroundColor="#FFF0ED"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
+
+        <!-- 다이얼로그가 열릴 때 지도 View를 넣을 컨테이너 -->
+        <FrameLayout
+            android:id="@+id/walk_record_map_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 실제 값은 Fragment에서 채우고 여기서는 항목 이름만 표시 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="#FFF0ED"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/walk_duration_label"
+            android:textColor="#5C524F"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/walk_record_duration_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#944A00"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            tools:text="00:25:10" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/walk_distance_label"
+            android:textColor="#5C524F"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/walk_record_distance_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#944A00"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            tools:text="1.25" />
+    </LinearLayout>
+
+    <!-- Fragment에서 클릭 시 요약창을 닫도록 연결할 버튼 -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/walk_record_close_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:minHeight="48dp"
+        android:text="@string/walk_record_close"
+        android:textColor="@color/walk_action_text"
+        app:backgroundTint="@color/walk_action_background" />
+
+</LinearLayout>

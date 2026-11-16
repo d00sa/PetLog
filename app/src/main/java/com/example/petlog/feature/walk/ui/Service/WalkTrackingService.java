@@ -73,8 +73,7 @@ public class WalkTrackingService extends Service {
                 //마지막으로 기록에 반영한 위치와 비교
                 if (_lastAcceptedLocation != null) {
                     // 콜백 수신 간격 대신 실제 위치 측정 시각의 차이를 사용
-                    long deltaNanos = location.getElapsedRealtimeNanos()
-                            - _lastAcceptedLocation.getElapsedRealtimeNanos();
+                    long deltaNanos = location.getElapsedRealtimeNanos() - _lastAcceptedLocation.getElapsedRealtimeNanos();
 
                     // 같은 시각이거나 이전 시각인 좌표는 기록하지 않음
                     if (deltaNanos <= 0)
@@ -91,6 +90,9 @@ public class WalkTrackingService extends Service {
                     // 오차를 고려해도 초속 10m를 넘는 이동은 산책 중 위치 튐으로 판단함
                     if (minimumDistance / seconds > 10.0)
                         continue;
+
+                    // 모든 위치 검사를 통과한 구간의 거리를 Repository에 누적
+                    WalkRepository.getInstance().addDistance(distanceMeters);
                 }
 
                 // 수신한 위치의 위도와 경도

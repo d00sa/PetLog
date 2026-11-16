@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 산책 저장창에 사용할 둥근 사각형 배경 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+
+    <!-- 기존 저장창과 같은 배경색 -->
+    <solid android:color="#FFF8F6" />
+
+    <!-- 네 모서리를 반지름 28dp로 둥글게 표시 -->
+    <corners android:radius="28dp" />
+
+</shape>

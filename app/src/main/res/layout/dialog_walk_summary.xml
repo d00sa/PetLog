@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 산책 완료 정보와 저장 버튼을 배치할 저장창의 기본 틀 -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="#FFF8F6">
+
+    <!-- 저장창의 제목 -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/walk_summary_title"
+        android:textColor="#382F2D"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <!-- Fragment에서 실제 산책 시작·종료 시각을 넣을 영역 -->
+    <TextView
+        android:id="@+id/walk_summary_times_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:lineSpacingExtra="6dp"
+        android:textColor="#5C524F"
+        android:textSize="14sp" />
+
+    <!-- Fragment에서 최종 산책 시간을 넣을 영역 -->
+    <TextView
+        android:id="@+id/walk_summary_duration_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="#FFF0ED"
+        android:gravity="center"
+        android:padding="16dp"
+        android:textColor="#944A00"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <!-- 저장 여부를 선택하는 버튼을 가로로 배치 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:orientation="horizontal">
+
+        <!-- 기존 산책 화면과 같은 색상으로 저장 버튼 표시 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/walk_summary_save_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:minHeight="48dp"
+            android:text="@string/walk_summary_save"
+            android:textColor="@color/walk_action_text"
+            app:backgroundTint="@color/walk_action_background" />
+
+        <!-- 임시 산책 기록을 버리는 버튼 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/walk_summary_discard_button"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="48dp"
+            android:text="@string/walk_summary_discard"
+            android:textColor="#5C524F" />
+    </LinearLayout>
+
+</LinearLayout>

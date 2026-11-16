@@ -61,6 +61,7 @@ public class CarePreviewViewModel extends AndroidViewModel {
         final String note;
         final Period period;
         final int target;
+        String preferredTime;
         private final Map<LocalDate, Integer> checks = new HashMap<>();
 
         Routine(Category category, String title, String note, Period period, int target) {
@@ -122,6 +123,7 @@ public class CarePreviewViewModel extends AndroidViewModel {
         final String note;
         final LocalDate date;
         final boolean monthly;
+        String time;
 
         Schedule(Category category, String title, String note, LocalDate date, boolean monthly) {
             this.category = category;

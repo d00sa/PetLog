@@ -14,6 +14,7 @@ import androidx.navigation.ui.NavigationUI;
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.core.auth.SessionManager.Session;
 import com.example.petlog.feature.auth.ui.AuthActivity;
+import com.example.petlog.feature.care.notifications.CareGoalWorker;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 import java.time.Instant;
@@ -25,13 +26,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.nav_host_fragment), (v, insets) -> {
-                    Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
 
-                    v.setPadding(systemBars.left, systemBars.top, systemBars.right, 0);
-                    return insets;
-                }
-        );
 
         NavHostFragment navHostFragment =
                 (NavHostFragment) getSupportFragmentManager()
@@ -51,6 +46,35 @@ public class MainActivity extends AppCompatActivity {
                 bottomNavigation,
                 navController
         );
+        View navHost = findViewById(R.id.nav_host_fragment);
+        ViewCompat.setOnApplyWindowInsetsListener(navHost, (view, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets editorBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
+                    | WindowInsetsCompat.Type.ime());
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right,
+                    bottomNavigation.getVisibility() == View.GONE ? editorBottom.bottom : 0);
+            return insets;
+        });
+        navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
+            bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
+                    ? View.GONE : View.VISIBLE);
+            ViewCompat.requestApplyInsets(navHost);
+        });
+        openCareFromNotification(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openCareFromNotification(intent);
+    }
+
+    private void openCareFromNotification(Intent intent) {
+        if (!CareGoalWorker.OPEN_CARE.equals(intent.getAction())) return;
+        BottomNavigationView navigation = findViewById(R.id.bottomNavigation);
+        navigation.setSelectedItemId(R.id.careFragment);
+        intent.setAction(null);
     }
 
     @Override

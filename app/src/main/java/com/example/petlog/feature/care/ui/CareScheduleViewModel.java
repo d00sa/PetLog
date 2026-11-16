@@ -13,8 +13,13 @@ import com.example.petlog.feature.care.data.CareRoutineRepository.RoutineRow;
 import com.example.petlog.feature.care.data.CareRoutineRepository.RecordRow;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import com.example.petlog.feature.care.notifications.ScheduleNotificationReceiver;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +64,10 @@ public class CareScheduleViewModel extends AndroidViewModel {
         void run() throws IOException;
     }
 
+    private interface StateWrite {
+        State run(State current) throws IOException;
+    }
+
     private final MutableLiveData<State> state = new MutableLiveData<>(
             new State(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                     Collections.emptyList(), null, false, null, null));
@@ -93,27 +102,71 @@ public class CareScheduleViewModel extends AndroidViewModel {
         });
     }
 
-    void createTestPet() {
-        State current = state.getValue();
-        if (current.busy) return;
-        state.setValue(current.status(true, null, null));
-        worker.execute(() -> {
-            try {
-                PetRow pet = schedules().ensureTestPet();
-                publish(load(schedules().pets(), pet.id));
-            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
-                publish(current.status(false, message(error), null));
-            }
+    void add(String id, String petId, String category, String title, String notes,
+             OffsetDateTime date, String kind, Instant reminder) {
+        write(petId, current -> {
+            ScheduleRow saved = schedules().addSchedule(id, petId, category, title, notes, date,
+                    true, kind, reminder);
+            ScheduleNotificationReceiver.sync(getApplication(), saved);
+            return replaceSchedule(current, id, saved);
         });
     }
 
-    void add(String id, String petId, String category, String title, String notes, LocalDate date) {
-        write(petId, id, () -> schedules().addSchedule(id, petId, category, title, notes, date));
+    void updateSchedule(ScheduleRow schedule, String category, String title, String notes,
+                        OffsetDateTime date, String kind, Instant reminder) {
+        write(schedule.petId, current -> {
+            ScheduleRow updated = schedules().updateSchedule(schedule, category, title, notes,
+                    date, true, kind, reminder);
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
+            ScheduleNotificationReceiver.sync(getApplication(), updated);
+            return replaceSchedule(current, schedule.id, updated);
+        });
+    }
+
+    void deleteSchedule(ScheduleRow schedule) {
+        write(schedule.petId, current -> {
+            schedules().deleteSchedule(schedule.id, schedule.petId);
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
+            return replaceSchedule(current, schedule.id, null);
+        });
+    }
+
+    void completeSchedule(ScheduleRow schedule) {
+        write(schedule.petId, current -> {
+            ScheduleRow updated = schedules().completeSchedule(schedule, Instant.now());
+            if (updated != null && updated.completedAt == null) throw new IOException("Schedule changed");
+            ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
+            return replaceSchedule(current, schedule.id, updated);
+        });
+    }
+
+    private State replaceSchedule(State current, String id, ScheduleRow updated) {
+        List<ScheduleRow> items = new ArrayList<>(current.schedules);
+        items.removeIf(row -> id.equals(row.id));
+        if (updated != null) {
+            items.add(updated);
+            items.sort(Comparator.comparing(row -> OffsetDateTime.parse(row.scheduledAt).toInstant()));
+        }
+        return new State(current.pets, items, current.routines, current.records,
+                current.petId, false, null, id);
     }
 
     void addRoutine(String id, String petId, String category, String title,
-                    String notes, String period, int target) {
-        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target));
+                    String notes, String period, int target, LocalTime time) {
+        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target, time));
+    }
+
+    void deleteRoutine(String petId, String routineId) {
+        write(petId, current -> {
+            routines().deleteRoutine(routineId, petId);
+            List<RoutineRow> remainingRoutines = new ArrayList<>(current.routines);
+            remainingRoutines.removeIf(row -> routineId.equals(row.id));
+            List<RecordRow> remainingRecords = new ArrayList<>(current.records);
+            remainingRecords.removeIf(row -> routineId.equals(row.routineId));
+            main.post(() -> pendingCompletions.remove(routineId));
+            return new State(current.pets, current.schedules, remainingRoutines, remainingRecords,
+                    current.petId, false, null, routineId);
+        });
     }
 
     void complete(String routineId) {
@@ -140,20 +193,24 @@ public class CareScheduleViewModel extends AndroidViewModel {
     }
 
     private void write(String petId, String savedId, Write operation) {
+        write(petId, current -> {
+            operation.run();
+            try {
+                return load(current.pets, petId).status(false, null, savedId);
+            } catch (IOException error) {
+                return current.status(false,
+                        "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
+            }
+        });
+    }
+
+    private void write(String petId, StateWrite operation) {
         State current = state.getValue();
         if (current.busy || petId == null || !petId.equals(current.petId)) return;
         state.setValue(current.status(true, null, null));
         worker.execute(() -> {
             try {
-                operation.run();
-                State next;
-                try {
-                    next = load(current.pets, petId).status(false, null, savedId);
-                } catch (IOException error) {
-                    next = current.status(false,
-                            "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
-                }
-                publish(next);
+                publish(operation.run(current));
             } catch (IOException | IllegalArgumentException | IllegalStateException error) {
                 publish(current.status(false, message(error), null));
             }
@@ -165,7 +222,21 @@ public class CareScheduleViewModel extends AndroidViewModel {
             return new State(pets, Collections.emptyList(), Collections.emptyList(),
                     Collections.emptyList(), null, false, null, null);
         }
-        return new State(pets, schedules().schedules(petId), routines().routines(petId),
+        CareScheduleRepository repository = schedules();
+        List<ScheduleRow> rows = repository.schedules(petId);
+        List<ScheduleRow> refreshed = new ArrayList<>();
+        for (ScheduleRow row : rows) {
+            Instant due = CareScheduleRepository.completionTime(row);
+            if (row.completedAt == null && !Instant.now().isBefore(due)) {
+                ScheduleRow completed = repository.completeSchedule(row, due);
+                if (completed != null) refreshed.add(completed);
+                ScheduleNotificationReceiver.cancel(getApplication(), row.id);
+            } else {
+                refreshed.add(row);
+                ScheduleNotificationReceiver.sync(getApplication(), row);
+            }
+        }
+        return new State(pets, refreshed, routines().routines(petId),
                 routines().records(petId, LocalDate.now()), petId, false, null, null);
     }
 

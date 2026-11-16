@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pet_surface">#FFF8F6</color>
+    <color name="pet_ink">#221A18</color>
+    <color name="pet_muted">#554337</color>
+    <color name="pet_accent">#944A00</color>
+    <color name="pet_yellow">#F6DF84</color>
+    <color name="pet_yellow_ink">#594B0B</color>
+    <color name="pet_tile_color">#FFF0ED</color>
+    <color name="pet_peach">#FFDDC5</color>
+    <string name="pet_required">필수 입력 항목입니다.</string>
+    <string name="pet_date_invalid">오늘 또는 이전 날짜를 선택해 주세요.</string>
+    <string name="pet_network_error">네트워크 연결을 확인하고 다시 시도해 주세요.</string>
+    <string name="pet_read_error">프로필을 불러오지 못했어요.</string>
+    <string name="pet_write_error">프로필을 저장하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="pet_session_error">다시 로그인해 주세요.</string>
+    <string name="pet_sign_in">로그인</string>
+    <string name="pet_retry">다시 시도</string>
+    <string name="pet_summary">%1$s · %2$s</string>
+    <string name="pet_age">%1$d살 %2$d개월</string>
+    <string name="pet_age_months">%1$d개월</string>
+    <string name="pet_brand">PetLog</string>
+    <string name="pet_heading">함께하는 반려동물</string>
+    <string name="pet_empty_title">아직 등록된 반려동물이 없어요</string>
+    <string name="pet_empty_message">반려동물의 기본 정보를 등록해 보세요.</string>
+    <string name="pet_register">반려동물 등록하기</string>
+    <string name="pet_details">기본 인적사항</string>
+    <string name="pet_name">이름</string>
+    <string name="pet_species">동물 종류</string>
+    <string name="pet_breed">품종</string>
+    <string name="pet_birth_date">생년월일</string>
+    <string name="pet_save">저장하기</string>
+    <string name="pet_cancel">취소</string>
+    <string name="pet_missing_value">미입력</string>
+    <string name="pet_add">+ 반려동물 추가</string>
+
+    <string name="pet_species_dog">강아지</string>
+    <string name="pet_species_cat">고양이</string>
+    <string name="pet_size">크기</string>
+    <string name="pet_size_small">소형</string>
+    <string name="pet_size_medium">중형</string>
+    <string name="pet_size_large">대형</string>
+    <string name="pet_select">선택</string>
+    <string name="pet_edit">정보 수정</string>
+    <string name="pet_other_breed">기타 / 품종 모름</string>
+    <string name="pet_weight">몸무게</string>
+    <string name="pet_kg">kg</string>
+    <string name="pet_weight_value">%1$s kg</string>
+    <string name="pet_weight_invalid">0.01~999.99kg 사이의 몸무게를 입력해 주세요.</string>
+    <string name="pet_choose_breed">종류, 크기, 품종을 모두 선택해 주세요.</string>
+    <string name="pet_choose_dates">생년월일과 입양일의 연·월·일을 모두 선택해 주세요.</string>
+    <string name="pet_adoption_before_birth">입양일을 생년월일보다 빠르게 설정할 수 없어요.</string>
+    <string name="pet_adoption_date">입양일</string>
+    <string name="pet_year">연도</string>
+    <string name="pet_month">월</string>
+    <string name="pet_day">일</string>
+    <string name="pet_year_value">%1$d년</string>
+    <string name="pet_month_value">%1$d월</string>
+    <string name="pet_day_value">%1$d일</string>
+    <string name="pet_days_together">함께한 날</string>
+    <string name="pet_days_value">%1$d일</string>
+    <string name="pet_years_and_days_value">%1$d년 %2$d일</string>
+    <string name="pet_walks_this_week">이번 주 산책</string>
+    <string name="pet_walk_count">%1$d회</string>
+    <string name="pet_stat_loading">불러오는 중</string>
+    <string name="pet_stat_error">다시 시도</string>
+
+    <style name="Theme.PetLog.Profile" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/pet_accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">@color/pet_surface</item>
+    </style>
+
+    <style name="PetTitle">
+        <item name="android:textColor">@color/pet_ink</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="PetBody">
+        <item name="android:textColor">@color/pet_muted</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="PetCaption">
+        <item name="android:textColor">@color/pet_muted</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="PetValue">
+        <item name="android:textColor">@color/pet_ink</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginTop">3dp</item>
+    </style>
+    <style name="PetButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:textColor">@color/pet_yellow_ink</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="backgroundTint">@color/pet_yellow</item>
+        <item name="cornerRadius">28dp</item>
+    </style>
+</resources>

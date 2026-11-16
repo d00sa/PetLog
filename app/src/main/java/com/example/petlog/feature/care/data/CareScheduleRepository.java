@@ -3,16 +3,20 @@ package com.example.petlog.feature.care.data;
 import android.content.Context;
 import com.example.petlog.feature.auth.data.AuthRepository;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import okhttp3.ResponseBody;
+import okhttp3.RequestBody;
+import okhttp3.MediaType;
 import retrofit2.Call;
 import retrofit2.Response;
 
@@ -35,6 +39,13 @@ public final class CareScheduleRepository {
         public String notes;
         @SerializedName("scheduled_at") public String scheduledAt;
         @SerializedName("completed_at") public String completedAt;
+        @SerializedName("remind_at") public String remindAt;
+        @SerializedName("reminder_kind") public String reminderKind;
+        @SerializedName("has_time") public boolean hasTime;
+
+        public Instant instant() {
+            return OffsetDateTime.parse(scheduledAt).toInstant();
+        }
 
         public LocalDate date() {
             return OffsetDateTime.parse(scheduledAt).atZoneSameInstant(ZoneId.systemDefault())
@@ -71,17 +82,17 @@ public final class CareScheduleRepository {
     }
 
     public PetRow ensureTestPet() throws IOException {
-        // 테스트 반려견 생성은 화면의 명시적인 버튼이나 opt-in 테스트에서만 호출합니다.
+        // Opt-in DB 테스트에서 기존 프로필을 먼저 사용합니다.
         List<PetRow> owned = pets();
-        for (PetRow pet : owned) {
-            if (TEST_PET_NAME.equals(pet.name)) return pet;
-        }
+        if (!owned.isEmpty()) return owned.get(0);
         String owner = userId();
         JsonObject body = new JsonObject();
         body.addProperty("id", UUID.randomUUID().toString());
         body.addProperty("owner_id", owner);
         body.addProperty("name", TEST_PET_NAME);
         body.addProperty("species", "dog");
+        body.addProperty("breed", "믹스견");
+        body.addProperty("birth_date", "2020-01-01");
         List<PetRow> created = execute(api.createPet(body));
         if (created.size() != 1) throw new IOException("Created pet is unavailable");
         return created.get(0);
@@ -93,17 +104,24 @@ public final class CareScheduleRepository {
 
     public ScheduleRow addSchedule(String id, String petId, String category, String title,
                                    String notes, LocalDate date) throws IOException {
+        return addSchedule(id, petId, category, title, notes, date.atStartOfDay(ZoneId.systemDefault())
+                .toOffsetDateTime(), false, null, null);
+    }
+
+    public ScheduleRow addSchedule(String id, String petId, String category, String title,
+                                   String notes, OffsetDateTime time, boolean hasTime,
+                                   String kind, Instant reminder) throws IOException {
         requireUuid(id);
         requireUuid(petId);
-        if (title.trim().isEmpty() || date == null) throw new IllegalArgumentException("Invalid schedule");
-        String scheduledAt = date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime().toString();
+        if (title.trim().isEmpty() || time == null) throw new IllegalArgumentException("Invalid schedule");
         JsonObject body = new JsonObject();
         body.addProperty("id", id);
         body.addProperty("pet_id", petId);
         body.addProperty("category", category);
         body.addProperty("title", title.trim());
         body.addProperty("notes", notes);
-        body.addProperty("scheduled_at", scheduledAt);
+        body.addProperty("scheduled_at", time.toString());
+        if (hasTime) putTiming(body, time, kind, reminder);
         try {
             List<ScheduleRow> created = execute(api.createSchedule(body));
             if (created.size() != 1) throw new IOException("Created schedule is unavailable");
@@ -116,18 +134,83 @@ public final class CareScheduleRepository {
         ScheduleRow row = saved.get(0);
         if (!petId.equals(row.petId) || !title.trim().equals(row.title)
                 || !category.equals(row.category) || !Objects.equals(notes, row.notes)
-                || !date.equals(row.date())) {
+                || !time.toInstant().equals(row.instant())
+                || (hasTime && (!row.hasTime || !Objects.equals(kind, row.reminderKind)
+                || !Objects.equals(reminder, row.remindAt == null ? null : Instant.parse(row.remindAt))))) {
             throw new IOException("Saved schedule does not match the request");
         }
         return row;
     }
 
-    /** 이 메서드는 이 기능에서 생성한 테스트 일정 정리에 사용합니다. */
-    public void deleteTestSchedule(String id, String petId) throws IOException {
-        try (ResponseBody ignored = execute(api.deleteSchedule(
-                "eq." + requireUuid(id), "eq." + requireUuid(petId)))) {
-            // 응답 본문 없음
+    public ScheduleRow updateSchedule(ScheduleRow schedule, String category, String title,
+                                      String notes, LocalDate date) throws IOException {
+        OffsetDateTime time = date.equals(schedule.date()) ? OffsetDateTime.parse(schedule.scheduledAt)
+                : date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime();
+        return updateSchedule(schedule, category, title, notes, time, false, null, null);
+    }
+
+    public ScheduleRow updateSchedule(ScheduleRow schedule, String category, String title,
+                                      String notes, OffsetDateTime time, boolean hasTime,
+                                      String kind, Instant reminder) throws IOException {
+        String id = requireUuid(schedule.id);
+        String petId = requireUuid(schedule.petId);
+        if (title.trim().isEmpty() || time == null) throw new IllegalArgumentException("Invalid schedule");
+
+        JsonObject body = new JsonObject();
+        body.addProperty("category", category);
+        body.addProperty("title", title.trim());
+        body.addProperty("notes", notes);
+        body.addProperty("scheduled_at", time.toString());
+        if (hasTime) putTiming(body, time, kind, reminder);
+        // Keep explicit JSON nulls when the user clears the reminder.
+        RequestBody patch = RequestBody.create(body.toString(), MediaType.get("application/json"));
+        List<ScheduleRow> saved = execute(api.updateSchedule("eq." + id, "eq." + petId, patch));
+        if (saved.size() != 1) throw new IOException("Updated schedule is unavailable");
+        return saved.get(0);
+    }
+
+    private static void putTiming(JsonObject body, OffsetDateTime time, String kind, Instant reminder) {
+        if (reminder != null && !reminder.isBefore(time.toInstant())) {
+            throw new IllegalArgumentException("Reminder must precede the appointment");
         }
+        body.addProperty("has_time", true);
+        body.add("reminder_kind", kind == null ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(kind));
+        body.add("remind_at", reminder == null ? JsonNull.INSTANCE
+                : new com.google.gson.JsonPrimitive(reminder.toString()));
+    }
+
+    public ScheduleRow findSchedule(String id, String petId) throws IOException {
+        List<ScheduleRow> rows = execute(api.schedules("eq." + requireUuid(petId), "eq." + requireUuid(id)));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public ScheduleRow completeSchedule(ScheduleRow schedule, Instant completed) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("completed_at", completed.toString());
+        List<ScheduleRow> rows = execute(api.completeSchedule("eq." + requireUuid(schedule.id),
+                "eq." + requireUuid(schedule.petId), "is.null", "eq." + schedule.scheduledAt, body));
+        return rows.isEmpty() ? findSchedule(schedule.id, schedule.petId) : rows.get(0);
+    }
+
+    public static Instant completionTime(ScheduleRow row) {
+        return row.hasTime ? row.instant() : row.date().plusDays(1)
+                .atStartOfDay(ZoneId.systemDefault()).toInstant();
+    }
+
+    public void deleteSchedule(String id, String petId) throws IOException {
+        String scheduleFilter = "eq." + requireUuid(id);
+        String petFilter = "eq." + requireUuid(petId);
+        try (ResponseBody ignored = execute(api.deleteSchedule(scheduleFilter, petFilter))) {
+            // Supabase may report success for a delete that affected zero rows.
+        }
+        if (!execute(api.schedules(petFilter, scheduleFilter)).isEmpty()) {
+            throw new IOException("Schedule was not deleted");
+        }
+    }
+
+    /** 이 기능에서 생성한 테스트 일정만 정리합니다. */
+    public void deleteTestSchedule(String id, String petId) throws IOException {
+        deleteSchedule(id, petId);
     }
 
     static String requireUuid(String value) {
