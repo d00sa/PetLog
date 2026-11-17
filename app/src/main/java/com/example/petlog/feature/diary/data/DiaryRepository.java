@@ -1,15 +1,17 @@
 package com.example.petlog.feature.diary.data;
 
-import com.example.petlog.feature.diary.model.DayRecord;
+import com.example.petlog.feature.diary.model.DiaryDetail;
+import com.example.petlog.feature.diary.model.DiaryDraft;
+import com.example.petlog.feature.diary.model.MonthData;
+import com.example.petlog.feature.diary.model.SaveResult;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.Map;
 
 /**
- * 일기/산책 기록을 가져오는 통로.
- * 지금은 FakeDiaryRepository(임시 데이터)를 쓰고, Supabase 연동 시 이 인터페이스를 구현한 클래스로 교체한다.
- * 네트워크는 비동기이므로 콜백 형태로 만들어 두었다.
+ * 일기/산책/케어 기록을 가져오고 일기를 저장하는 통로.
+ * 실제 앱은 SupabaseDiaryRepository, 서버 설정 없는 로컬 미리보기는 FakeDiaryRepository 를 쓴다.
+ * 네트워크는 비동기이므로 콜백 형태이며, 콜백은 어느 스레드에서 불려도 된다 (ViewModel 이 postValue 로 받는다).
  */
 public interface DiaryRepository {
 
@@ -19,6 +21,19 @@ public interface DiaryRepository {
         void onError(Exception e);
     }
 
-    /** 해당 월의 날짜별 기록을 가져온다. 기록이 없는 날은 맵에 없어도 된다. */
-    void loadMonth(YearMonth month, Callback<Map<LocalDate, DayRecord>> callback);
+    /** 해당 월의 반려견 이름과 날짜별 기록(일기, 산책, 케어)을 가져온다. 기록이 없는 날은 맵에 없어도 된다. */
+    void loadMonth(YearMonth month, Callback<MonthData> callback);
+
+    /** 하루치 일기 전체(본문, 사진 목록). 그날 일기가 없으면 diaryId 가 null 인 DiaryDetail. */
+    void loadDetail(String petId, LocalDate date, Callback<DiaryDetail> callback);
+
+    /** 일기 저장(새로 쓰기/고치기). 사진은 draft 의 칸 순서대로 최대 3장. */
+    void save(DiaryDraft draft, Callback<SaveResult> callback);
+
+    /** 일기와 그 사진 파일을 지운다. */
+    void delete(String petId, String diaryId, Callback<Void> callback);
+
+    /** ViewModel 이 사라질 때 호출. 백그라운드 작업 정리용. */
+    default void close() {
+    }
 }

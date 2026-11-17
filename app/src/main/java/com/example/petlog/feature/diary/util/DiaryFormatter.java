@@ -1,6 +1,10 @@
 package com.example.petlog.feature.diary.util;
 
+import com.example.petlog.feature.diary.model.CareItem;
+
 import java.time.LocalDate;
+import java.util.List;
+import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.Locale;
 
@@ -53,5 +57,62 @@ public final class DiaryFormatter {
     /** 3,420보 */
     public static String steps(int steps) {
         return String.format(Locale.KOREA, "%,d보", steps);
+    }
+
+    /** 16:20 → 오후 4:20, 00:05 → 오전 12:05 */
+    public static String timeKorean(LocalTime time) {
+        int h = time.getHour();
+        int h12 = h % 12 == 0 ? 12 : h % 12;
+        return String.format(Locale.US, "%s %d:%02d", h < 12 ? "오전" : "오후", h12, time.getMinute());
+    }
+
+    /** "오후 4:20 · 가을 단풍이 예쁜 날". 둘 다 없으면 빈 문자열. */
+    public static String daySubtitle(LocalTime walkStart, String title) {
+        boolean hasTitle = title != null && !title.trim().isEmpty();
+        if (walkStart != null && hasTitle) return timeKorean(walkStart) + " · " + title.trim();
+        if (walkStart != null) return timeKorean(walkStart);
+        return hasTitle ? title.trim() : "";
+    }
+
+    /** 산책이 있는 날은 "…의 산책", 없는 날은 "…의 기록" */
+    public static String dayTitle(LocalDate date, boolean hasWalk) {
+        return date.getMonthValue() + "월 " + date.getDayOfMonth() + "일 "
+                + KOREAN_DAYS[date.getDayOfWeek().getValue() - 1] + "요일의 " + (hasWalk ? "산책" : "기록");
+    }
+
+    /** 월 요약의 케어/일기 줄. 둘 다 0이면 빈 문자열. 예: "케어 12회 완료 · 일기 3편" */
+    public static String monthCareLine(int careDone, int diaryCount) {
+        StringBuilder sb = new StringBuilder();
+        if (careDone > 0) sb.append("케어 ").append(careDone).append("회 완료");
+        if (diaryCount > 0) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("일기 ").append(diaryCount).append("편");
+        }
+        return sb.toString();
+    }
+
+    /** 선택한 날 케어 카드 제목. 예: "케어 3/4건 완료" */
+    public static String careTitle(List<CareItem> items) {
+        int done = 0;
+        for (CareItem c : items) if (c.isDone()) done++;
+        return "케어 " + done + "/" + items.size() + "건 완료";
+    }
+
+    /** 선택한 날 케어 목록 (한 줄에 하나). 완료는 ✓, 아직이면 ○. 최대 maxLines 줄, 넘으면 "외 N건". */
+    public static String careLines(List<CareItem> items, int maxLines) {
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(items.size(), maxLines);
+        for (int i = 0; i < shown; i++) {
+            CareItem c = items.get(i);
+            if (i > 0) sb.append('\n');
+            sb.append(c.isDone() ? "✓ " : "○ ").append(c.getTitle());
+        }
+        if (items.size() > shown) sb.append("\n외 ").append(items.size() - shown).append("건");
+        return sb.toString();
+    }
+
+    /** 사진 개수 표시: 2/3 */
+    public static String photoCount(int count) {
+        return count + "/3";
     }
 }

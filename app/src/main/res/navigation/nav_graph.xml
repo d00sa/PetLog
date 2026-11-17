@@ -32,6 +32,15 @@
     <fragment
         android:id="@+id/diaryFragment"
         android:name="com.example.petlog.feature.diary.ui.DiaryCalendarFragment"
-        android:label="일기"/>
+        android:label="일기">
+        <action
+            android:id="@+id/action_diaryFragment_to_diaryEditorFragment"
+            app:destination="@id/diaryEditorFragment"/>
+    </fragment>
+
+    <fragment
+        android:id="@+id/diaryEditorFragment"
+        android:name="com.example.petlog.feature.diary.ui.DiaryEditorFragment"
+        android:label="일기 쓰기"/>
 
 </navigation>

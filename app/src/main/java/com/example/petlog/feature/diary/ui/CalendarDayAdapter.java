@@ -2,7 +2,6 @@ package com.example.petlog.feature.diary.ui;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.net.Uri;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +12,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
 import com.example.petlog.R;
 import com.example.petlog.feature.diary.model.CalendarDayItem;
 import com.example.petlog.feature.diary.model.DayRecord;
@@ -97,13 +97,20 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
         // 사진 / 발자국 / km 칩
         if (hasPhoto) {
             h.ivDayPhoto.setVisibility(View.VISIBLE);
-            // TODO: 사진이 Supabase Storage URL 이 되면 Glide 등 이미지 로더로 교체
-            h.ivDayPhoto.setImageURI(Uri.parse(record.getPhotoUri()));
+            // 서명된 https 주소(Supabase Storage)와 앱 내 리소스 주소를 모두 Glide 가 처리한다
+            Glide.with(h.ivDayPhoto).load(record.getPhotoUri()).centerCrop().into(h.ivDayPhoto);
         } else {
             h.ivDayPhoto.setVisibility(View.GONE);
+            Glide.with(h.ivDayPhoto).clear(h.ivDayPhoto);
             h.ivDayPhoto.setImageDrawable(null);
         }
-        h.ivPaw.setVisibility(item.hasRecord() && !hasPhoto ? View.VISIBLE : View.GONE);
+        // 발자국은 산책/일기가 있는 날만 (케어만 있는 날은 점으로만 표시)
+        h.ivPaw.setVisibility(item.hasRecord() && record.hasWalkOrDiary() && !hasPhoto
+                ? View.VISIBLE : View.GONE);
+        // 케어 점: 완료한 케어가 하나라도 있으면 진하게, 일정만 남았으면 연하게
+        boolean hasCare = item.hasRecord() && record.hasCare();
+        h.viewCareDot.setVisibility(hasCare ? View.VISIBLE : View.GONE);
+        if (hasCare) h.viewCareDot.setAlpha(record.getCareDoneCount() > 0 ? 1f : 0.45f);
         if (hasPhoto && record.hasWalk()) {
             h.tvKm.setVisibility(View.VISIBLE);
             h.tvKm.setText(DiaryFormatter.distanceChip(record.getDistanceKm()));
@@ -136,6 +143,7 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
         final ImageView ivDayPhoto;
         final ImageView ivPaw;
         final TextView tvKm;
+        final View viewCareDot;
 
         DayViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -143,6 +151,7 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
             ivDayPhoto = itemView.findViewById(R.id.ivDayPhoto);
             ivPaw = itemView.findViewById(R.id.ivPaw);
             tvKm = itemView.findViewById(R.id.tvKm);
+            viewCareDot = itemView.findViewById(R.id.viewCareDot);
         }
     }
 }

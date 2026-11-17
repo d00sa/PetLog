@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 일기 전문 읽기 팝업: 제목 / 사진(최대 3장) / 본문 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvReadDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/diary_brown"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="11월 16일 월요일" />
+
+        <TextView
+            android:id="@+id/tvReadTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/diary_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            tools:text="가을 단풍이 예쁜 날" />
+
+        <LinearLayout
+            android:id="@+id/layoutReadPhotos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/tvReadContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:lineSpacingExtra="4dp"
+            android:textColor="@color/diary_text_primary"
+            android:textIsSelectable="true"
+            android:textSize="15sp"
+            tools:text="보리가 낙엽을 잔뜩 밟으며 신나게 달린 날." />
+    </LinearLayout>
+</ScrollView>

@@ -3,7 +3,6 @@ package com.example.petlog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -43,7 +42,6 @@ public class MainActivity extends AppCompatActivity {
 
         BottomNavigationView bottomNavigation =
                 findViewById(R.id.bottomNavigation);
-        applyBottomNavigationInsets(bottomNavigation);
 
         NavigationUI.setupWithNavController(
                 bottomNavigation,
@@ -60,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
         });
         navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
             bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
+                    || destination.getId() == R.id.diaryEditorFragment
                     ? View.GONE : View.VISIBLE);
             ViewCompat.requestApplyInsets(navHost);
         });
@@ -78,25 +77,6 @@ public class MainActivity extends AppCompatActivity {
         BottomNavigationView navigation = findViewById(R.id.bottomNavigation);
         navigation.setSelectedItemId(R.id.careFragment);
         intent.setAction(null);
-    }
-
-    private void applyBottomNavigationInsets(BottomNavigationView navigation) {
-        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) navigation.getLayoutParams();
-        int start = margins.getMarginStart();
-        int end = margins.getMarginEnd();
-        int bottom = margins.bottomMargin;
-
-        // Replace Material's inset padding so the floating bar stays above the system controls.
-        ViewCompat.setOnApplyWindowInsetsListener(navigation, (view, insets) -> {
-            Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
-                    | WindowInsetsCompat.Type.displayCutout());
-            boolean rtl = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            margins.setMarginStart(start + (rtl ? safeArea.right : safeArea.left));
-            margins.setMarginEnd(end + (rtl ? safeArea.left : safeArea.right));
-            margins.bottomMargin = bottom + safeArea.bottom;
-            view.setLayoutParams(margins);
-            return insets;
-        });
     }
 
     @Override

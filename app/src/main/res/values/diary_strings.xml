@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 일기 쓰기 / 읽기 화면 문구 (diary_ 접두사: 팀원 파일과 이름 충돌 방지) -->
+<resources>
+    <string name="diary_editor_title_new">일기 쓰기</string>
+    <string name="diary_editor_title_edit">일기 수정</string>
+    <string name="diary_save">저장</string>
+    <string name="diary_back">뒤로</string>
+    <string name="diary_title_hint">제목 (안 쓰면 날짜로 정해져요)</string>
+    <string name="diary_content_hint">오늘 있었던 일을 적어 보세요</string>
+    <string name="diary_photo_section">사진</string>
+    <string name="diary_photo_hint">갤러리에서 최대 3장까지 넣을 수 있어요. 사진을 누르면 달력에 보일 대표 사진이 돼요.</string>
+    <string name="diary_photo_add">사진 추가</string>
+    <string name="diary_photo_cover">대표</string>
+    <string name="diary_photo_remove">사진 빼기</string>
+    <string name="diary_photo_set_cover">대표 사진으로 지정</string>
+    <string name="diary_discard_title">작성을 그만할까요?</string>
+    <string name="diary_discard_message">저장하지 않은 내용은 사라져요.</string>
+    <string name="diary_discard_keep">계속 쓰기</string>
+    <string name="diary_discard_leave">나가기</string>
+    <string name="diary_delete_title">일기를 지울까요?</string>
+    <string name="diary_delete_message">글과 사진이 모두 지워지고 되돌릴 수 없어요.</string>
+    <string name="diary_delete">삭제</string>
+    <string name="diary_edit">수정</string>
+    <string name="diary_cancel">취소</string>
+    <string name="diary_close">닫기</string>
+    <string name="diary_saved">일기를 저장했어요.</string>
+</resources>
