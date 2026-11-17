@@ -14,4 +14,7 @@
     <color name="diary_text_secondary">#6B5F5A</color>
     <color name="diary_sunday_red">#D32F2F</color>
     <color name="diary_other_month_gray">#C9C0BC</color>
+    <color name="diary_care_green">#4CAF7A</color>
+    <color name="diary_error_red">#D32F2F</color>
+    <color name="diary_overlay_dark">#99000000</color>
 </resources>

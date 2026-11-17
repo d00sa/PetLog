@@ -55,7 +55,6 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="4dp"
         android:background="@drawable/diary_bg_chip_km"
-
         android:drawablePadding="2dp"
         android:paddingStart="5dp"
         android:paddingTop="1dp"
@@ -65,6 +64,18 @@
         android:textColor="@color/diary_text_primary"
         android:textSize="10sp"
         android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+    <!-- 케어 기록이 있는 날 표시 (왼쪽 위 작은 점). 모두 완료면 진하게, 일정만 남았으면 연하게 -->
+    <View
+        android:id="@+id/viewCareDot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="7dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/diary_bg_care_dot"
         android:visibility="gone"
         tools:visibility="visible" />
 </FrameLayout>

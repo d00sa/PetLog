@@ -2,6 +2,7 @@ package com.example.petlog;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -57,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
         });
         navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
             bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
+                    || destination.getId() == R.id.diaryEditorFragment
                     ? View.GONE : View.VISIBLE);
             ViewCompat.requestApplyInsets(navHost);
         });

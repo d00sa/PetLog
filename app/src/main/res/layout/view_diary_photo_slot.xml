@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 일기 편집 화면의 사진 한 칸: 사진 + 대표 표시(왼쪽 위) + 빼기 버튼(오른쪽 위) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="104dp"
+    android:layout_height="104dp"
+    android:layout_marginEnd="10dp">
+
+    <ImageView
+        android:id="@+id/ivSlotPhoto"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/diary_bg_photo_rounded"
+        android:clipToOutline="true"
+        android:contentDescription="@string/diary_photo_set_cover"
+        android:scaleType="centerCrop"
+        tools:src="@tools:sample/avatars" />
+
+    <TextView
+        android:id="@+id/tvSlotCover"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="6dp"
+        android:background="@drawable/diary_bg_chip_yellow"
+        android:paddingStart="8dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="2dp"
+        android:text="@string/diary_photo_cover"
+        android:textColor="@color/diary_brown"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <ImageButton
+        android:id="@+id/btnSlotRemove"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="6dp"
+        android:background="@drawable/diary_bg_close_badge"
+        android:contentDescription="@string/diary_photo_remove"
+        android:padding="6dp"
+        android:src="@drawable/diary_ic_close" />
+</FrameLayout>

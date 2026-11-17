@@ -1,0 +1,208 @@
+package com.example.petlog.feature.diary.ui;
+
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.fragment.NavHostFragment;
+
+import com.bumptech.glide.Glide;
+import com.example.petlog.R;
+import com.example.petlog.feature.diary.model.PhotoSlot;
+import com.example.petlog.feature.diary.util.DiaryFormatter;
+import com.example.petlog.feature.diary.util.DiaryRules;
+import com.example.petlog.feature.diary.util.PhotoSlots;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/** 일기 쓰기/수정 화면: 사진 최대 3장(갤러리), 제목, 본문 500자. 저장하면 달력으로 돌아가 새로고침된다. */
+public class DiaryEditorFragment extends Fragment {
+
+    /** 달력 화면에 "일기가 바뀌었다"고 알리는 FragmentResult 키. 값: date(yyyy-MM-dd) */
+    public static final String RESULT_KEY = "diary_changed";
+    public static final String RESULT_DATE = "date";
+    public static final String ARG_PET_ID = "pet_id";
+    public static final String ARG_DATE = "date";
+
+    private DiaryEditorViewModel viewModel;
+    private EditText etTitle;
+    private EditText etContent;
+    private TextView tvContentCounter;
+    private TextView tvPhotoCounter;
+    private TextView btnSave;
+    private LinearLayout layoutSlots;
+    private View layoutBusy;
+
+    private final ActivityResultLauncher<String> pickImages = registerForActivityResult(
+            new ActivityResultContracts.GetMultipleContents(), uris -> {
+                if (uris != null && !uris.isEmpty()) viewModel.addPhotos(uris);
+            });
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_diary_editor, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+
+        Bundle args = requireArguments();
+        String petId = args.getString(ARG_PET_ID);
+        LocalDate date = LocalDate.parse(args.getString(ARG_DATE));
+
+        viewModel = new ViewModelProvider(this).get(DiaryEditorViewModel.class);
+        viewModel.start(petId, date);
+
+        etTitle = view.findViewById(R.id.etTitle);
+        etContent = view.findViewById(R.id.etContent);
+        tvContentCounter = view.findViewById(R.id.tvContentCounter);
+        tvPhotoCounter = view.findViewById(R.id.tvPhotoCounter);
+        btnSave = view.findViewById(R.id.btnEditorSave);
+        layoutSlots = view.findViewById(R.id.layoutPhotoSlots);
+        layoutBusy = view.findViewById(R.id.layoutBusy);
+
+        ((TextView) view.findViewById(R.id.tvEditorDate)).setText(
+                DiaryFormatter.dayTitle(date, false).replace("의 기록", ""));
+        updateContentCounter(etContent.length());
+
+        // 입력 → ViewModel (화면을 돌려도 유지)
+        etTitle.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) { viewModel.setTitle(s.toString()); }
+        });
+        etContent.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                viewModel.setContent(s.toString());
+                updateContentCounter(s.length());
+            }
+        });
+
+        view.findViewById(R.id.btnEditorBack).setOnClickListener(v -> requestExit());
+        btnSave.setOnClickListener(v -> viewModel.save());
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),
+                new OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() { requestExit(); }
+                });
+
+        // 상태 관찰
+        viewModel.getLoading().observe(getViewLifecycleOwner(), l -> {
+            if (Boolean.FALSE.equals(l) && viewModel.consumeSeedText()) {
+                etTitle.setText(viewModel.getTitle());
+                etContent.setText(viewModel.getContent());
+                ((TextView) requireView().findViewById(R.id.tvEditorTitle)).setText(
+                        viewModel.isExisting() ? R.string.diary_editor_title_edit : R.string.diary_editor_title_new);
+            }
+            updateBusy();
+        });
+        viewModel.getSaving().observe(getViewLifecycleOwner(), s -> updateBusy());
+        viewModel.getProcessingPhotos().observe(getViewLifecycleOwner(), s -> updateBusy());
+        viewModel.getSlots().observe(getViewLifecycleOwner(), this::renderSlots);
+        viewModel.getMessage().observe(getViewLifecycleOwner(), m -> {
+            if (m == null) return;
+            Toast.makeText(requireContext(), m, Toast.LENGTH_LONG).show();
+            viewModel.clearMessage();
+        });
+        viewModel.getSaved().observe(getViewLifecycleOwner(), saved -> {
+            if (saved == null) return;
+            Toast.makeText(requireContext(),
+                    saved.warning != null ? saved.warning : getString(R.string.diary_saved),
+                    Toast.LENGTH_LONG).show();
+            Bundle result = new Bundle();
+            result.putString(RESULT_DATE, saved.date.toString());
+            getParentFragmentManager().setFragmentResult(RESULT_KEY, result);
+            NavHostFragment.findNavController(this).popBackStack();
+        });
+    }
+
+    private void updateBusy() {
+        boolean busy = Boolean.TRUE.equals(viewModel.getLoading().getValue())
+                || Boolean.TRUE.equals(viewModel.getSaving().getValue())
+                || Boolean.TRUE.equals(viewModel.getProcessingPhotos().getValue());
+        layoutBusy.setVisibility(busy ? View.VISIBLE : View.GONE);
+        btnSave.setEnabled(!busy);
+        btnSave.setAlpha(busy ? 0.5f : 1f);
+    }
+
+    private void updateContentCounter(int length) {
+        tvContentCounter.setText(DiaryRules.counter(length));
+        boolean full = length >= DiaryRules.MAX_CONTENT;
+        tvContentCounter.setTextColor(requireContext().getColor(
+                full ? R.color.diary_error_red : R.color.diary_text_secondary));
+    }
+
+    /** 사진 칸을 다시 그린다: 고른 사진들 + (빈 자리가 있으면) 사진 추가 칸. */
+    private void renderSlots(List<PhotoSlot> slots) {
+        if (slots == null) return;
+        tvPhotoCounter.setText(slots.size() + "/" + DiaryRules.MAX_PHOTOS);
+        layoutSlots.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+
+        for (int i = 0; i < slots.size(); i++) {
+            final int index = i;
+            PhotoSlot slot = slots.get(i);
+            View item = inflater.inflate(R.layout.view_diary_photo_slot, layoutSlots, false);
+            ImageView photo = item.findViewById(R.id.ivSlotPhoto);
+            Glide.with(photo).load(slot.displaySource()).centerCrop().into(photo);
+            item.findViewById(R.id.tvSlotCover).setVisibility(slot.isCover() ? View.VISIBLE : View.GONE);
+            photo.setOnClickListener(v -> viewModel.setCover(index));
+            ImageButton remove = item.findViewById(R.id.btnSlotRemove);
+            remove.setOnClickListener(v -> viewModel.removePhoto(index));
+            layoutSlots.addView(item);
+        }
+
+        if (PhotoSlots.remaining(slots) > 0) {
+            View add = inflater.inflate(R.layout.view_diary_photo_add, layoutSlots, false);
+            ((TextView) add.findViewById(R.id.tvAddCount)).setText(
+                    slots.size() + "/" + DiaryRules.MAX_PHOTOS);
+            add.setOnClickListener(v -> pickImages.launch("image/*"));
+            layoutSlots.addView(add);
+        }
+    }
+
+    /** 뒤로 가기: 고친 내용이 있으면 한 번 확인한다. */
+    private void requestExit() {
+        if (Boolean.TRUE.equals(viewModel.getSaving().getValue())) return;
+        if (!viewModel.hasUnsavedChanges()) {
+            NavHostFragment.findNavController(this).popBackStack();
+            return;
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.diary_discard_title)
+                .setMessage(R.string.diary_discard_message)
+                .setNegativeButton(R.string.diary_discard_keep, null)
+                .setPositiveButton(R.string.diary_discard_leave,
+                        (d, w) -> NavHostFragment.findNavController(this).popBackStack())
+                .show();
+    }
+
+    private abstract static class SimpleWatcher implements TextWatcher {
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {}
+    }
+}

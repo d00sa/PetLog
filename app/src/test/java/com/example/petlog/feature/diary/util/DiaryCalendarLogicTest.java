@@ -118,5 +118,13 @@ public class DiaryCalendarLogicTest {
         assertEquals("52.6km", DiaryFormatter.distanceKm(52.6));
         assertEquals("2.4k", DiaryFormatter.distanceChip(2.4));
         assertEquals("3,420보", DiaryFormatter.steps(3420));
+        assertEquals("오후 4:20", DiaryFormatter.timeKorean(java.time.LocalTime.of(16, 20)));
+        assertEquals("오전 12:05", DiaryFormatter.timeKorean(java.time.LocalTime.of(0, 5)));
+        assertEquals("오후 12:00", DiaryFormatter.timeKorean(java.time.LocalTime.of(12, 0)));
+        assertEquals("오후 4:20 · 가을 단풍이 예쁜 날",
+                DiaryFormatter.daySubtitle(java.time.LocalTime.of(16, 20), "가을 단풍이 예쁜 날"));
+        assertEquals("오후 4:20", DiaryFormatter.daySubtitle(java.time.LocalTime.of(16, 20), " "));
+        assertEquals("제목만", DiaryFormatter.daySubtitle(null, "제목만"));
+        assertEquals("", DiaryFormatter.daySubtitle(null, null));
     }
 }
