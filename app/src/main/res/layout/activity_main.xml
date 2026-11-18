@@ -2,6 +2,7 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FFF9F7">
@@ -21,7 +22,8 @@
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNavigation"
         android:layout_width="0dp"
-        android:layout_height="84dp"
+        android:layout_height="wrap_content"
+        android:minHeight="84dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="12dp"
@@ -39,7 +41,7 @@
         app:itemTextAppearanceActive="@style/PetLogNavLabel"
         app:itemTextAppearanceInactive="@style/PetLogNavLabel"
 
-        app:itemPaddingTop="6dp"
+        app:itemPaddingTop="12dp"
         app:itemPaddingBottom="8dp"
 
         app:itemActiveIndicatorStyle="@style/PetLogActiveIndicator"

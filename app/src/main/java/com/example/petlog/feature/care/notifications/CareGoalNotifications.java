@@ -70,12 +70,6 @@ public final class CareGoalNotifications {
                 && (channel == null || channel.getImportance() != android.app.NotificationManager.IMPORTANCE_NONE);
     }
 
-    public static boolean showTest(Context context, boolean schedule, String summary) {
-        String channel = schedule ? SCHEDULE_CHANNEL : CHANNEL;
-        return post(context, channel, schedule ? "schedule-test" : "checklist-test",
-                schedule ? "일정 알림 테스트" : "체크리스트 알림 테스트", summary, null, null);
-    }
-
     public static void sync(Context context) {
         WorkManager manager = WorkManager.getInstance(context);
         if (account(context) == null) {

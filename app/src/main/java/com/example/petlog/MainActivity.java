@@ -3,6 +3,7 @@ package com.example.petlog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -47,22 +48,48 @@ public class MainActivity extends AppCompatActivity {
                 bottomNavigation,
                 navController
         );
+        View root = findViewById(R.id.mainRoot);
         View navHost = findViewById(R.id.nav_host_fragment);
-        ViewCompat.setOnApplyWindowInsetsListener(navHost, (view, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            Insets editorBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
-                    | WindowInsetsCompat.Type.ime());
-            view.setPadding(systemBars.left, systemBars.top, systemBars.right,
-                    bottomNavigation.getVisibility() == View.GONE ? editorBottom.bottom : 0);
-            return insets;
-        });
+        applyMainInsets(root, navHost, bottomNavigation);
         navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
             bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
                     || destination.getId() == R.id.diaryEditorFragment
                     ? View.GONE : View.VISIBLE);
-            ViewCompat.requestApplyInsets(navHost);
+            ViewCompat.requestApplyInsets(root);
         });
         openCareFromNotification(getIntent());
+    }
+
+    private void applyMainInsets(View root, View navHost, BottomNavigationView navigation) {
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) navigation.getLayoutParams();
+        int start = margins.getMarginStart();
+        int end = margins.getMarginEnd();
+        int bottom = margins.bottomMargin;
+
+        // Apply the system navigation inset to the floating bar's margins instead of its padding.
+        ViewCompat.setOnApplyWindowInsetsListener(navigation, (view, insets) -> insets);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            boolean rtl = navigation.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            int safeStart = start + (rtl ? safeArea.right : safeArea.left);
+            int safeEnd = end + (rtl ? safeArea.left : safeArea.right);
+            int safeBottom = bottom + safeArea.bottom;
+            if (margins.getMarginStart() != safeStart || margins.getMarginEnd() != safeEnd
+                    || margins.bottomMargin != safeBottom) {
+                margins.setMarginStart(safeStart);
+                margins.setMarginEnd(safeEnd);
+                margins.bottomMargin = safeBottom;
+                navigation.setLayoutParams(margins);
+            }
+
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets editorBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
+                    | WindowInsetsCompat.Type.ime());
+            navHost.setPadding(systemBars.left, systemBars.top, systemBars.right,
+                    navigation.getVisibility() == View.GONE ? editorBottom.bottom : 0);
+            return insets;
+        });
     }
 
     @Override
