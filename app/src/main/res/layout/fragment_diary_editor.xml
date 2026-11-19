@@ -159,6 +159,14 @@
                     android:textColor="@color/diary_text_secondary"
                     android:textSize="12sp" />
 
+                <TextView
+                    android:id="@+id/tvDiaryWalkSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:textColor="@color/diary_text_secondary"
+                    android:visibility="gone" />
+
                 <!-- 제목 -->
                 <EditText
                     android:id="@+id/etTitle"

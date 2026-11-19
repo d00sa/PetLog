@@ -90,15 +90,32 @@
             tools:text="1.25" />
     </LinearLayout>
 
-    <!-- Fragment에서 클릭 시 요약창을 닫도록 연결할 버튼 -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/walk_record_close_button"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        android:minHeight="48dp"
-        android:text="@string/walk_record_close"
-        android:textColor="@color/walk_action_text"
-        app:backgroundTint="@color/walk_action_background" />
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/walk_record_delete_button"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:minHeight="48dp"
+            android:text="@string/walk_record_delete"
+            android:textColor="?attr/colorError" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/walk_record_close_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="48dp"
+            android:text="@string/walk_record_close"
+            android:textColor="@color/walk_action_text"
+            app:backgroundTint="@color/walk_action_background" />
+    </LinearLayout>
 
 </LinearLayout>

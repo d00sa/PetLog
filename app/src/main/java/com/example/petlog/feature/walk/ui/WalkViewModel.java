@@ -63,6 +63,11 @@ public class WalkViewModel extends ViewModel {
         _repository.loadWalkRoute(context.getApplicationContext(), recordId);
     }
 
+    public void deleteWalkRecord(Context context, String recordId, Runnable onDeleted, Runnable onFailed) {
+        // 비동기 요청에 화면 Context가 남지 않도록 앱 Context를 전달한다.
+        _repository.deleteWalkRecord(context.getApplicationContext(), recordId, onDeleted, onFailed);
+    }
+
     // Repository의 경로 조회 결과를 Fragment가 관찰하도록 제공
     public LiveData<JsonObject> getSelectedRecordRoute() {return _repository.getSelectedRecordRoute();}
     List<WalkRepository.PetChoice> savePetChoices() { return _repository.savePetChoices(); }

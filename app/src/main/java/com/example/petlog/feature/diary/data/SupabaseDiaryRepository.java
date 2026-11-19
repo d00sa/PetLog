@@ -277,14 +277,31 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     private DiaryDetail loadDetailBlocking(LocalDate date) throws IOException {
         List<PetInfo> pets = petsNow();
         DiaryRow row = pets.isEmpty() ? null : latestOnDate(petFilter(pets), date);
+        DayRecord walkSummary = pets.isEmpty() ? null : loadWalkSummary(date, petFilter(pets));
         if (row == null) {
             return new DiaryDetail(null, date, "", "", Collections.<DiaryPhoto>emptyList(),
-                    Collections.<String>emptyList());
+                    Collections.<String>emptyList(), walkSummary);
         }
         Map<String, String> urls = new HashMap<>();
         buildPhotoUrls(new LinkedHashSet<>(DiaryRowMapper.allPhotoPaths(row)), urls);
         return new DiaryDetail(row.id, date, row.title, row.content,
-                DiaryRowMapper.detailPhotos(row, urls), DiaryRowMapper.tagPetIds(pets, row));
+                DiaryRowMapper.detailPhotos(row, urls), DiaryRowMapper.tagPetIds(pets, row), walkSummary);
+    }
+
+    private DayRecord loadWalkSummary(LocalDate date, String petFilter) {
+        ZoneId zone = ZoneId.systemDefault();
+        DateTimeFormatter iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+        List<String> range = Arrays.asList(
+                "gte." + date.atStartOfDay(zone).format(iso),
+                "lt." + date.plusDays(1).atStartOfDay(zone).format(iso));
+        try {
+            return DiaryRowMapper.toRecords(null, fetchWalks(petFilter, range),
+                    Collections.emptyMap(), zone).get(date);
+        } catch (IOException e) {
+            // 산책 조회가 실패해도 일기 작성과 편집은 가능해야 한다.
+            android.util.Log.w("DiaryRepository", "Could not load daily walk summary");
+            return null;
+        }
     }
 
     /** 그날의 일기 (사용자당 하루 한 편. 예전 데이터에 여러 편이 있으면 가장 나중 것). */
