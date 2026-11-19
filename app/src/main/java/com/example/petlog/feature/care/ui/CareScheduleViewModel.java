@@ -71,6 +71,7 @@ public class CareScheduleViewModel extends AndroidViewModel {
     private final MutableLiveData<State> state = new MutableLiveData<>(
             new State(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                     Collections.emptyList(), null, false, null, null));
+    private final MutableLiveData<String> changedCareId = new MutableLiveData<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, PendingCompletion> pendingCompletions = new HashMap<>();
@@ -83,6 +84,10 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     LiveData<State> state() {
         return state;
+    }
+
+    public LiveData<String> changedCareId() {
+        return changedCareId;
     }
 
     void refresh(String requestedPet) {
@@ -298,6 +303,7 @@ public class CareScheduleViewModel extends AndroidViewModel {
                 }
             }
             state.setValue(next);
+            if (next.savedId != null) changedCareId.setValue(next.savedId);
             if (refreshPending) {
                 refreshPending = false;
                 refresh(pendingPet);

@@ -1,6 +1,7 @@
 package com.example.petlog.feature.diary.ui;
 
 import android.app.Application;
+import android.os.Handler;
 import android.os.Looper;
 
 import androidx.annotation.NonNull;
@@ -33,6 +34,8 @@ import java.util.Map;
 public class DiaryCalendarViewModel extends AndroidViewModel {
 
     private final DiaryRepository repository;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private long monthRequest;
 
     private final MutableLiveData<YearMonth> currentMonth = new MutableLiveData<>();
     private final MutableLiveData<LocalDate> selectedDate = new MutableLiveData<>();
@@ -163,6 +166,7 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
     }
 
     private void showMonth(YearMonth month) {
+        lastData = null;
         currentMonth.setValue(month);
         selectedDate.setValue(CalendarMonthBuilder.defaultSelection(month, LocalDate.now()));
         monthRecords.setValue(Collections.<LocalDate, DayRecord>emptyMap()); // 이전 달 데이터 비우기
@@ -170,31 +174,37 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
     }
 
     private void loadRecords(final YearMonth month) {
-        if (Looper.myLooper() == Looper.getMainLooper()) loading.setValue(true);
-        else loading.postValue(true);
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post(this::reload);
+            return;
+        }
+        long request = ++monthRequest;
+        loading.setValue(true);
         repository.loadMonth(month, new DiaryRepository.Callback<MonthData>() {
             @Override
             public void onSuccess(MonthData result) {
-                // 응답이 늦게 왔을 때 이미 다른 달로 넘어갔다면 무시
-                if (!month.equals(currentMonth.getValue())) return;
-                lastData = result;
-                pets.postValue(result.getPets());
-                // 선택해 둔 반려견이 목록에서 사라졌으면 전체 보기로 되돌린다.
-                String filter = petFilter.getValue();
-                if (filter != null && !containsPet(result.getPets(), filter)) {
-                    petFilter.postValue(null);
-                    filter = null;
-                }
-                monthRecords.postValue(result.recordsFor(filter));
-                if (result.getWarning() != null) error.postValue(result.getWarning()); // 일부만 불러온 경우 안내
-                loading.postValue(false); // 마지막에 내려서 화면이 한 번에 완성된 상태로 그려지게 함
+                main.post(() -> {
+                    if (request != monthRequest) return;
+                    lastData = result;
+                    pets.setValue(result.getPets());
+                    String filter = petFilter.getValue();
+                    if (filter != null && !containsPet(result.getPets(), filter)) {
+                        petFilter.setValue(null);
+                        filter = null;
+                    }
+                    monthRecords.setValue(result.recordsFor(filter));
+                    if (result.getWarning() != null) error.setValue(result.getWarning());
+                    loading.setValue(false);
+                });
             }
 
             @Override
             public void onError(Exception e) {
-                if (!month.equals(currentMonth.getValue())) return;
-                error.postValue(DiaryErrors.userMessage(e));
-                loading.postValue(false);
+                main.post(() -> {
+                    if (request != monthRequest) return;
+                    error.setValue(DiaryErrors.userMessage(e));
+                    loading.setValue(false);
+                });
             }
         });
     }
