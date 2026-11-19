@@ -1,6 +1,7 @@
 package com.example.petlog.feature.diary.util;
 
 import com.example.petlog.feature.diary.model.CareItem;
+import com.example.petlog.feature.diary.model.PetWalk;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -114,5 +115,32 @@ public final class DiaryFormatter {
     /** 사진 개수 표시: 2/3 */
     public static String photoCount(int count) {
         return count + "/3";
+    }
+
+    /** 반려견 이름을 앞에 붙인 케어 목록. showPet 이 false 면 careLines 와 같다. 예: "✓ 보리 · 양치" */
+    public static String careLines(List<CareItem> items, int maxLines, boolean showPet) {
+        if (!showPet) return careLines(items, maxLines);
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(items.size(), maxLines);
+        for (int i = 0; i < shown; i++) {
+            CareItem c = items.get(i);
+            if (i > 0) sb.append('\n');
+            sb.append(c.isDone() ? "✓ " : "○ ");
+            if (!c.getPetName().isEmpty()) sb.append(c.getPetName()).append(" · ");
+            sb.append(c.getTitle());
+        }
+        if (items.size() > shown) sb.append("\n외 ").append(items.size() - shown).append("건");
+        return sb.toString();
+    }
+
+    /** 반려견별 산책. 2마리 이상이 걸은 날만 의미가 있다. 예: "보리 2.1km · 콩이 1.4km" */
+    public static String walkByPet(List<PetWalk> walks) {
+        StringBuilder sb = new StringBuilder();
+        for (PetWalk w : walks) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(w.getPetName().isEmpty() ? "산책" : w.getPetName()).append(' ')
+                    .append(distanceKm(w.getKm()));
+        }
+        return sb.toString();
     }
 }

@@ -8,38 +8,40 @@ import java.util.List;
 
 /**
  * 하루치 기록(일기 + 산책 + 케어). 달력 한 칸과 "선택한 날짜" 카드가 이 객체를 사용한다.
- * 일기는 diaries, 산책은 walks(하루 합계), 케어는 care_records / care_schedules 에서 온다.
+ * 반려견이 여럿이면 반려견별 기록을 merge() 로 합친 것이다 (산책은 합계, 일기/케어는 목록).
  * 값이 없으면 문자열/시각은 null, 숫자는 0, 목록은 빈 목록.
  */
 public class DayRecord {
 
     private final LocalDate date;
-    private final String photoUri;       // 대표 사진 주소 (없으면 null)
+    private final String photoUri;       // 달력 칸에 쓰는 대표 사진 (일기의 대표 사진)
     private final double distanceKm;     // 그날 산책 거리 합계
     private final int walkMinutes;       // 그날 산책 시간 합계
     private final int walkCount;         // 그날 산책 횟수
     private final int steps;             // DB 에 아직 없는 값 (0 이면 화면에 "-")
-    private final String diaryId;        // 일기 행 id (일기가 없으면 null)
-    private final String diaryTitle;
-    private final String diaryText;      // 최대 500자
-    private final boolean diaryExists;   // 일기 행이 있는지 (사진 주소를 못 구해도 true)
-    private final int photoCount;        // 일기에 붙은 사진 수 (0~3)
+    private final int photoCount;        // 일기의 사진 수
     private final LocalTime walkStart;   // 그날 첫 산책 시작 시각 (기기 시간대 기준)
+    private final DayDiary diary;        // 그날의 일기 (사용자당 하루 한 편, 없으면 null)
+    private final List<PetWalk> walkStats;
     private final List<CareItem> careItems;
 
     private DayRecord(Builder b) {
+        DayDiary d = b.diary;
+        if (d == null && b.diaryExists) { // 예전 방식(일기 값을 낱개로 받음) 호환
+            d = new DayDiary(b.diaryId, b.diaryTitle, b.diaryText, b.photoUri, b.photoCount);
+        }
+        this.diary = d;
         this.date = b.date;
-        this.photoUri = b.photoUri;
+        String cover = b.photoUri;
+        if ((cover == null || cover.isEmpty()) && d != null && d.hasCover()) cover = d.getCoverUri();
+        this.photoUri = cover;
         this.distanceKm = b.distanceKm;
         this.walkMinutes = b.walkMinutes;
         this.walkCount = b.walkCount;
         this.steps = b.steps;
-        this.diaryId = b.diaryId;
-        this.diaryTitle = b.diaryTitle;
-        this.diaryText = b.diaryText;
-        this.diaryExists = b.diaryExists;
-        this.photoCount = b.photoCount;
+        this.photoCount = d == null ? b.photoCount : d.getPhotoCount();
         this.walkStart = b.walkStart;
+        this.walkStats = Collections.unmodifiableList(new ArrayList<>(b.walkStats));
         this.careItems = Collections.unmodifiableList(new ArrayList<>(b.careItems));
     }
 
@@ -68,6 +70,34 @@ public class DayRecord {
                 .photoCount(photoUri != null && !photoUri.isEmpty() ? 1 : 0));
     }
 
+    /**
+     * 반려견별 같은 날 산책/케어를 하나로 합치고, 그날의 일기(없으면 null)를 붙인다.
+     * 산책은 합계, 시작 시각은 가장 이른 것, 케어/반려견별 산책은 주어진 순서대로 이어 붙인다.
+     * 일기는 반려견과 무관하게 하루 한 편이라 반려견별 기록이 아니라 따로 받는다.
+     */
+    public static DayRecord merge(LocalDate date, List<DayRecord> records, DayDiary diary) {
+        Builder b = new Builder(date);
+        double km = 0;
+        int minutes = 0;
+        int count = 0;
+        int steps = 0;
+        LocalTime start = null;
+        for (DayRecord r : records) {
+            if (r == null) continue;
+            km += r.distanceKm;
+            minutes += r.walkMinutes;
+            count += r.walkCount;
+            steps += r.steps;
+            if (r.walkStart != null && (start == null || r.walkStart.isBefore(start))) {
+                start = r.walkStart;
+            }
+            for (PetWalk w : r.walkStats) b.addWalkStat(w);
+            b.addCare(r.careItems);
+        }
+        b.walk(km, minutes, count, start).steps(steps).setDiary(diary);
+        return b.build();
+    }
+
     public static final class Builder {
         private final LocalDate date;
         private String photoUri;
@@ -81,6 +111,8 @@ public class DayRecord {
         private boolean diaryExists;
         private int photoCount;
         private LocalTime walkStart;
+        private DayDiary diary;
+        private final List<PetWalk> walkStats = new ArrayList<>();
         private List<CareItem> careItems = new ArrayList<>();
 
         public Builder(LocalDate date) { this.date = date; }
@@ -97,11 +129,22 @@ public class DayRecord {
 
         public Builder steps(int v) { steps = v; return this; }
 
+        /** 일기 한 편(반려견을 모르는 예전 방식). */
         public Builder diary(String id, String title, String text, boolean exists) {
             diaryId = id;
             diaryTitle = title;
             diaryText = text;
             diaryExists = exists;
+            return this;
+        }
+
+        public Builder setDiary(DayDiary d) {
+            diary = d;
+            return this;
+        }
+
+        public Builder addWalkStat(PetWalk w) {
+            if (w != null) walkStats.add(w);
             return this;
         }
 
@@ -112,12 +155,17 @@ public class DayRecord {
             return this;
         }
 
+        public Builder addCare(List<CareItem> items) {
+            if (items != null) careItems.addAll(items);
+            return this;
+        }
+
         public DayRecord build() { return new DayRecord(this); }
     }
 
     public LocalDate getDate() { return date; }
 
-    /** 대표 사진 주소. 없으면 null. */
+    /** 달력 칸에 쓰는 대표 사진 주소. 없으면 null. */
     public String getPhotoUri() { return photoUri; }
 
     public double getDistanceKm() { return distanceKm; }
@@ -128,15 +176,21 @@ public class DayRecord {
 
     public int getSteps() { return steps; }
 
-    /** 일기 행 id. 일기가 없으면 null. */
-    public String getDiaryId() { return diaryId; }
+    /** 그날의 일기 (하루 한 편). 없으면 null. */
+    public DayDiary getDiary() { return diary; }
 
-    public String getDiaryTitle() { return diaryTitle; }
+    /** 반려견별 산책 합계 (산책한 반려견만). */
+    public List<PetWalk> getWalkStats() { return walkStats; }
+
+    /** 일기 id. 일기가 없으면 null. */
+    public String getDiaryId() { return diary == null ? null : diary.getDiaryId(); }
+
+    public String getDiaryTitle() { return diary == null ? null : diary.getTitle(); }
 
     /** 일기 본문. 없으면 null. */
-    public String getDiaryText() { return diaryText; }
+    public String getDiaryText() { return diary == null ? null : diary.getText(); }
 
-    /** 일기에 붙은 사진 수 (0~3). */
+    /** 일기의 사진 수 (0~3). */
     public int getPhotoCount() { return photoCount; }
 
     /** 그날 첫 산책 시작 시각. 산책이 없으면 null. */
@@ -153,7 +207,7 @@ public class DayRecord {
     }
 
     public boolean hasDiary() {
-        return diaryExists;
+        return diary != null;
     }
 
     public boolean hasCare() {

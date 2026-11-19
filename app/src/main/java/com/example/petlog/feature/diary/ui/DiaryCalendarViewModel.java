@@ -16,15 +16,18 @@ import com.example.petlog.feature.diary.data.SupabaseDiaryRepository;
 import com.example.petlog.feature.diary.model.DayRecord;
 import com.example.petlog.feature.diary.model.DiaryDetail;
 import com.example.petlog.feature.diary.model.MonthData;
+import com.example.petlog.feature.diary.model.PetInfo;
 import com.example.petlog.feature.diary.util.CalendarMonthBuilder;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
- * 캘린더 화면 상태: 보고 있는 달 / 선택한 날짜 / 그 달의 기록 / 반려견 이름 / 로딩·오류.
+ * 캘린더 화면 상태: 보고 있는 달 / 선택한 날짜 / 그 달의 기록 / 내 반려견들과 보기 필터 / 로딩·오류.
+ * 반려견이 여럿이면 기본은 모두 합쳐 보고, 필터로 한 마리만 골라 볼 수 있다.
  * 서버 설정이 없는 로컬 미리보기 빌드는 임시 데이터, 그 외에는 Supabase 에서 읽는다.
  */
 public class DiaryCalendarViewModel extends AndroidViewModel {
@@ -35,10 +38,12 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
     private final MutableLiveData<LocalDate> selectedDate = new MutableLiveData<>();
     private final MutableLiveData<Map<LocalDate, DayRecord>> monthRecords =
             new MutableLiveData<>(Collections.<LocalDate, DayRecord>emptyMap());
-    private final MutableLiveData<String> petName = new MutableLiveData<>();
+    private final MutableLiveData<List<PetInfo>> pets =
+            new MutableLiveData<>(Collections.<PetInfo>emptyList());
+    private final MutableLiveData<String> petFilter = new MutableLiveData<>(); // null = 모든 반려견
+    private MonthData lastData; // 마지막으로 불러온 달 (필터를 바꿀 때 다시 합치는 데 사용)
     private final MutableLiveData<Boolean> loading = new MutableLiveData<>(false);
     private final MutableLiveData<String> error = new MutableLiveData<>();
-    private final MutableLiveData<String> petId = new MutableLiveData<>();
     private final MutableLiveData<DiaryDetail> readDetail = new MutableLiveData<>();
 
     /** ViewModelProvider 가 쓰는 생성자. */
@@ -60,23 +65,27 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
 
     public LiveData<Map<LocalDate, DayRecord>> getMonthRecords() { return monthRecords; }
 
-    /** 등록된 반려견 이름. 아직 불러오기 전이거나 반려견이 없으면 null. */
-    public LiveData<String> getPetName() { return petName; }
+    /** 내 반려견들 (등록 순서). 아직 불러오기 전이거나 반려견이 없으면 빈 목록. */
+    public LiveData<List<PetInfo>> getPets() { return pets; }
 
-    /** 등록된 반려견 id (일기 쓰기 화면에 넘긴다). 반려견이 없으면 null. */
-    public LiveData<String> getPetId() { return petId; }
+    /** 달력에 보고 있는 반려견 id. null 이면 모든 반려견을 합쳐 본다. */
+    public LiveData<String> getPetFilter() { return petFilter; }
+
+    public LiveData<String> getError() { return error; }
+    public void clearError() { error.setValue(null); }
+
+    public LiveData<DiaryDetail> getReadDetail() { return readDetail; }
+    public void clearReadDetail() { readDetail.setValue(null); }
 
     public LiveData<Boolean> getLoading() { return loading; }
 
-    /** "일기 전문 읽기"로 불러온 일기. 한 번 보여주고 clearReadDetail() 로 비운다. */
-    public LiveData<DiaryDetail> getReadDetail() { return readDetail; }
-
-    public void clearReadDetail() { readDetail.setValue(null); }
-
-    /** 한 번 보여주고 clearError() 로 비운다. */
-    public LiveData<String> getError() { return error; }
-
-    public void clearError() { error.setValue(null); }
+    /** 보기 필터 변경. null 이면 모든 반려견. */
+    public void setPetFilter(String petId) {
+        String now = petFilter.getValue();
+        if (petId == null ? now == null : petId.equals(now)) return;
+        petFilter.setValue(petId);
+        applyFilter();
+    }
 
     /** delta = -1 이전 달, +1 다음 달 */
     public void moveMonth(int delta) {
@@ -99,11 +108,9 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
         selectedDate.setValue(date);
     }
 
-    /** 그날 일기 전체(본문/사진)를 불러와 getReadDetail() 로 알린다. */
+    /** 그날 일기 전체(본문/사진/태그)를 불러와 getReadDetail() 로 알린다. */
     public void openDiary(LocalDate date) {
-        String pid = petId.getValue();
-        if (pid == null) return;
-        repository.loadDetail(pid, date, new DiaryRepository.Callback<DiaryDetail>() {
+        repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
             @Override
             public void onSuccess(DiaryDetail result) {
                 if (result.exists()) readDetail.postValue(result);
@@ -118,10 +125,9 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
 
     /** 일기와 사진을 지운 뒤 달력을 새로고침한다. */
     public void deleteDiary(String diaryId) {
-        String pid = petId.getValue();
-        if (pid == null || diaryId == null) return;
+        if (diaryId == null) return;
         loading.setValue(true);
-        repository.delete(pid, diaryId, new DiaryRepository.Callback<Void>() {
+        repository.delete(diaryId, new DiaryRepository.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
                 error.postValue("일기를 지웠어요.");
@@ -171,9 +177,15 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
             public void onSuccess(MonthData result) {
                 // 응답이 늦게 왔을 때 이미 다른 달로 넘어갔다면 무시
                 if (!month.equals(currentMonth.getValue())) return;
-                petName.postValue(result.hasPet() ? result.getPetName() : null);
-                petId.postValue(result.hasPet() ? result.getPetId() : null);
-                monthRecords.postValue(result.getRecords());
+                lastData = result;
+                pets.postValue(result.getPets());
+                // 선택해 둔 반려견이 목록에서 사라졌으면 전체 보기로 되돌린다.
+                String filter = petFilter.getValue();
+                if (filter != null && !containsPet(result.getPets(), filter)) {
+                    petFilter.postValue(null);
+                    filter = null;
+                }
+                monthRecords.postValue(result.recordsFor(filter));
                 if (result.getWarning() != null) error.postValue(result.getWarning()); // 일부만 불러온 경우 안내
                 loading.postValue(false); // 마지막에 내려서 화면이 한 번에 완성된 상태로 그려지게 함
             }
@@ -185,6 +197,17 @@ public class DiaryCalendarViewModel extends AndroidViewModel {
                 loading.postValue(false);
             }
         });
+    }
+
+    private static boolean containsPet(List<PetInfo> list, String id) {
+        for (PetInfo p : list) if (p.getId().equals(id)) return true;
+        return false;
+    }
+
+    /** 이미 불러온 달을 새 필터로 다시 합쳐 보여준다 (서버 요청 없음). */
+    private void applyFilter() {
+        if (lastData == null) return;
+        monthRecords.setValue(lastData.recordsFor(petFilter.getValue()));
     }
 
     @Override

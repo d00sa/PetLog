@@ -20,6 +20,21 @@
             android:textStyle="bold"
             tools:text="11월 16일 월요일" />
 
+        <HorizontalScrollView
+            android:id="@+id/scrollReadTags"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/layoutReadTags"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <TextView
             android:id="@+id/tvReadTitle"
             android:layout_width="match_parent"

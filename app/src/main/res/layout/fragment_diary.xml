@@ -34,31 +34,14 @@
 
             <TextView
                 android:id="@+id/tvAppName"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="PatLog"
                 android:textColor="@color/diary_text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvTabTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
-                android:layout_weight="1"
-                android:background="@drawable/diary_bg_pill"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:paddingStart="14dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="8dp"
-                android:text="Calendar And Walk Diary"
-                android:textColor="@color/diary_text_secondary"
-                android:textSize="13sp" />
 
             <ImageButton
                 android:id="@+id/btnProfile"
@@ -70,7 +53,7 @@
                 app:tint="@color/white" />
         </LinearLayout>
 
-        <!-- ② 월 이동 버튼 + 앨범형/목록형 전환 -->
+        <!-- ② 월 이동 버튼 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -107,143 +90,23 @@
                 android:contentDescription="다음 달"
                 android:src="@drawable/diary_ic_chevron_right"
                 app:tint="@color/diary_text_primary" />
-
-            <!-- 뷰 모드 토글 (선택 상태는 Java에서 배경 교체) -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/diary_bg_pill"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <TextView
-                    android:id="@+id/tvModeAlbum"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/diary_bg_toggle_selected"
-                    android:paddingStart="12dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="8dp"
-                    android:text="앨범형"
-                    android:textColor="@color/diary_text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvModeList"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="12dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="8dp"
-                    android:text="목록형"
-                    android:textColor="@color/diary_text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
         </LinearLayout>
 
-        <!-- ③ 월간 산책 개요 카드 -->
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/cardMonthSummary"
+        <!-- ③ 반려견 보기 필터: 전체 / 반려견별 (반려견이 2마리 이상일 때만 보임, Java에서 채움) -->
+        <HorizontalScrollView
+            android:id="@+id/scrollPetFilter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/diary_bg_summary_card"
-            android:elevation="2dp"
-            android:padding="20dp">
+            android:layout_marginTop="12dp"
+            android:scrollbars="none"
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tvSummaryChip"
+            <LinearLayout
+                android:id="@+id/layoutPetFilter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/diary_bg_chip_yellow"
-                android:drawableStart="@drawable/diary_ic_paw_small"
-                android:drawablePadding="6dp"
-                android:paddingStart="12dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="6dp"
-                android:text="10월의 산책 발자국"
-                android:textColor="@color/diary_brown"
-                android:textSize="12sp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-
-            <!-- 반려견 이름/횟수 색상 강조는 Java에서 SpannableString으로 처리 -->
-            <TextView
-                android:id="@+id/tvSummaryTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:layout_marginEnd="12dp"
-                android:text="이번 달 보리와 24번 산책했어요!"
-                android:textColor="@color/diary_text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                app:layout_constraintEnd_toStartOf="@id/flPetProfile"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tvSummaryChip" />
-
-            <TextView
-                android:id="@+id/tvSummaryDetail"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginEnd="12dp"
-                android:lineSpacingExtra="2dp"
-                android:text="함께 걸은 총 거리 52.6km · 시간 16시간 40분"
-                android:textColor="@color/diary_text_secondary"
-                android:textSize="13sp"
-                app:layout_constraintEnd_toStartOf="@id/flPetProfile"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tvSummaryTitle" />
-
-            <!-- 케어 / 일기 요약 (케어 완료 수, 쓴 일기 수) -->
-            <TextView
-                android:id="@+id/tvSummaryCare"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="12dp"
-                android:lineSpacingExtra="2dp"
-                android:textColor="@color/diary_text_secondary"
-                android:textSize="13sp"
-                app:layout_constraintEnd_toStartOf="@id/flPetProfile"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tvSummaryDetail"
-                tools:text="케어 12회 완료 · 일기 3편" />
-
-            <FrameLayout
-                android:id="@+id/flPetProfile"
-                android:layout_width="84dp"
-                android:layout_height="84dp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <ImageView
-                    android:id="@+id/ivPetProfile"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/diary_bg_circle_chip"
-                    android:clipToOutline="true"
-                    android:contentDescription="반려견 프로필"
-                    android:scaleType="centerCrop"
-                    tools:src="@tools:sample/avatars" />
-
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="bottom|end"
-                    android:background="@drawable/diary_bg_circle_today"
-                    android:padding="6dp"
-                    android:src="@drawable/diary_ic_heart"
-                    app:tint="@color/diary_brown" />
-            </FrameLayout>
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
         <!-- ④ 월간 달력 카드 -->
         <LinearLayout
@@ -338,15 +201,6 @@
                         android:textColor="@color/diary_text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
-
-                <ImageButton
-                    android:id="@+id/btnMore"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/diary_bg_circle_chip"
-                    android:contentDescription="더보기 (수정 / 삭제)"
-                    android:src="@drawable/diary_ic_more_horiz"
-                    app:tint="@color/diary_text_primary" />
             </LinearLayout>
 
             <!-- 산책 거리 / 시간 / 걸음 수 (산책 담당 팀원 데이터 연동 예정) -->
@@ -397,6 +251,17 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- 반려견별 산책 (2마리 이상이 걸은 날만 보임) -->
+            <TextView
+                android:id="@+id/tvWalkByPet"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/diary_text_secondary"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="보리 2.1km · 콩이 1.4km" />
+
             <!-- 그날의 케어 요약 (루틴 수행 + 케어 일정) -->
             <LinearLayout
                 android:id="@+id/layoutCare"
@@ -431,172 +296,32 @@
                     tools:text="✓ 저녁 식사&#10;✓ 양치&#10;○ 병원" />
             </LinearLayout>
 
-            <!-- 일기가 있을 때 -->
+            <!-- 그날의 일기 목록 (반려견별 한 편씩, item_diary_entry 를 Java에서 채움) -->
             <LinearLayout
-                android:id="@+id/layoutDiaryContent"
+                android:id="@+id/layoutDiaryList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="vertical" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="horizontal">
+            <!-- 경로 지도: 산책 담당 팀원 화면과 연결 예정 (지금은 숨김) -->
+            <TextView
+                android:id="@+id/btnRouteMap"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/diary_bg_btn_secondary"
+                android:clickable="true"
+                android:drawableStart="@drawable/diary_ic_route"
+                android:drawablePadding="8dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="경로 지도"
+                android:textColor="@color/diary_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
-                    <!-- 대표 사진 + 사진 개수(1/3) -->
-                    <FrameLayout
-                        android:layout_width="110dp"
-                        android:layout_height="110dp">
-
-                        <ImageView
-                            android:id="@+id/ivDiaryPhoto"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/diary_bg_photo_rounded"
-                            android:clipToOutline="true"
-                            android:contentDescription="일기 대표 사진"
-                            android:scaleType="centerCrop"
-                            tools:src="@tools:sample/avatars" />
-
-                        <TextView
-                            android:id="@+id/tvPhotoCount"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="bottom|end"
-                            android:layout_margin="6dp"
-                            android:background="@drawable/diary_bg_chip_km"
-                            android:drawableStart="@drawable/diary_ic_camera"
-                            android:drawablePadding="4dp"
-                            android:paddingStart="8dp"
-                            android:paddingTop="3dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="3dp"
-                            android:text="1/3"
-                            android:textColor="@color/diary_text_primary"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <!-- 산책 장소: 산책 담당 팀원 데이터 연동 예정 -->
-                        <TextView
-                            android:id="@+id/tvWalkPlace"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:drawableStart="@drawable/diary_ic_location"
-                            android:drawablePadding="6dp"
-                            android:text="올림픽공원 단풍길 산책"
-                            android:textColor="@color/diary_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <!-- 일기 본문 미리보기 (최대 500자 중 3줄만) -->
-                        <TextView
-                            android:id="@+id/tvDiaryPreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:ellipsize="end"
-                            android:lineSpacingExtra="3dp"
-                            android:maxLines="3"
-                            android:text="보리가 바스락거리는 낙엽을 잔뜩 밟으며 신나게 달린 날. 중간 벤치에서 동네 친구 리트리버를 만나 꼬리를 흔들며 인사했다."
-                            android:textColor="@color/diary_text_secondary"
-                            android:textSize="13sp" />
-
-                        <!-- 기분 / 배변: 다른 팀원 데이터 연동 예정 (없으면 gone 처리) -->
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvMood"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/diary_bg_chip_peach"
-                                android:drawableStart="@drawable/diary_ic_mood"
-                                android:drawablePadding="4dp"
-                                android:paddingStart="10dp"
-                                android:paddingTop="5dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="5dp"
-                                android:text="최고로 신남"
-                                android:textColor="@color/diary_text_primary"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/tvPoop"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:background="@drawable/diary_bg_pill"
-                                android:paddingStart="10dp"
-                                android:paddingTop="5dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="5dp"
-                                android:text="배변 2회"
-                                android:textColor="@color/diary_text_secondary"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- 하단 버튼 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/btnReadDiary"
-                        android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1.6"
-                        android:background="@drawable/diary_bg_btn_primary"
-                        android:clickable="true"
-                        android:drawableStart="@drawable/diary_ic_book"
-                        android:drawablePadding="8dp"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:text="일기 전문 읽기"
-                        android:textColor="@color/diary_text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <!-- 경로 지도: 산책 담당 팀원 화면과 연결 예정 -->
-                    <TextView
-                        android:id="@+id/btnRouteMap"
-                        android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/diary_bg_btn_secondary"
-                        android:clickable="true"
-                        android:drawableStart="@drawable/diary_ic_route"
-                        android:drawablePadding="8dp"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:text="경로 지도"
-                        android:textColor="@color/diary_text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 일기가 없을 때 (기본 gone, Java에서 전환) -->
+            <!-- 일기 쓰기 영역 (일기가 없으면 안내 문구 + 버튼, 있으면 버튼만. Java에서 전환) -->
             <LinearLayout
                 android:id="@+id/layoutDiaryEmpty"
                 android:layout_width="match_parent"
@@ -608,6 +333,7 @@
                 android:visibility="gone">
 
                 <TextView
+                    android:id="@+id/tvDiaryEmptyText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="이 날의 일기가 아직 없어요"

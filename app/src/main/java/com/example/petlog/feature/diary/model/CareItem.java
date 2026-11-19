@@ -9,12 +9,21 @@ public final class CareItem {
     private final String title;
     private final String category;
     private final boolean done;
+    private final String petId;   // 모르면 null
+    private final String petName; // 모르면 ""
 
     public CareItem(Kind kind, String title, String category, boolean done) {
+        this(kind, title, category, done, null, null);
+    }
+
+    public CareItem(Kind kind, String title, String category, boolean done,
+                    String petId, String petName) {
         this.kind = kind;
         this.title = title == null ? "" : title;
         this.category = category == null ? "" : category;
         this.done = done;
+        this.petId = petId;
+        this.petName = petName == null ? "" : petName;
     }
 
     public Kind getKind() { return kind; }
@@ -25,4 +34,8 @@ public final class CareItem {
 
     /** 루틴 수행 기록은 항상 true, 일정은 completed_at 이 있으면 true. */
     public boolean isDone() { return done; }
+
+    public String getPetId() { return petId; }
+
+    public String getPetName() { return petName; }
 }

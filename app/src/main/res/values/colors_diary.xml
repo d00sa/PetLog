@@ -16,5 +16,12 @@
     <color name="diary_other_month_gray">#C9C0BC</color>
     <color name="diary_care_green">#4CAF7A</color>
     <color name="diary_error_red">#D32F2F</color>
+    <!-- 반려견 태그 색 (등록 순서대로 돌려 씀. 흰 글자가 읽히도록 어두운 톤) -->
+    <color name="diary_pet_1">#C0621B</color>
+    <color name="diary_pet_2">#2F7D6B</color>
+    <color name="diary_pet_3">#4A64B8</color>
+    <color name="diary_pet_4">#A0467E</color>
+    <color name="diary_pet_5">#7A6A1F</color>
+    <color name="diary_pet_6">#5B5B66</color>
     <color name="diary_overlay_dark">#99000000</color>
 </resources>

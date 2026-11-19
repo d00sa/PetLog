@@ -8,27 +8,26 @@ import java.util.List;
 public final class DiaryDetail {
 
     private final String diaryId;
-    private final String petId;
     private final LocalDate date;
     private final String title;
     private final String content;
-    private final List<DiaryPhoto> photos; // sort_order 순서
+    private final List<DiaryPhoto> photos;   // sort_order 순서
+    private final List<String> tagPetIds;    // 태그한 반려견 id (등록 순서, 없으면 빈 목록)
 
-    public DiaryDetail(String diaryId, String petId, LocalDate date, String title,
-                       String content, List<DiaryPhoto> photos) {
+    public DiaryDetail(String diaryId, LocalDate date, String title, String content,
+                       List<DiaryPhoto> photos, List<String> tagPetIds) {
         this.diaryId = diaryId;
-        this.petId = petId;
         this.date = date;
         this.title = title == null ? "" : title;
         this.content = content == null ? "" : content;
         this.photos = photos == null
                 ? Collections.<DiaryPhoto>emptyList() : Collections.unmodifiableList(photos);
+        this.tagPetIds = tagPetIds == null
+                ? Collections.<String>emptyList() : Collections.unmodifiableList(tagPetIds);
     }
 
     /** 그날 일기가 없으면 null. */
     public String getDiaryId() { return diaryId; }
-
-    public String getPetId() { return petId; }
 
     public LocalDate getDate() { return date; }
 
@@ -37,6 +36,8 @@ public final class DiaryDetail {
     public String getContent() { return content; }
 
     public List<DiaryPhoto> getPhotos() { return photos; }
+
+    public List<String> getTagPetIds() { return tagPetIds; }
 
     public boolean exists() { return diaryId != null; }
 }

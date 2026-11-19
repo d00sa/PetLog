@@ -24,4 +24,10 @@
     <string name="diary_cancel">취소</string>
     <string name="diary_close">닫기</string>
     <string name="diary_saved">일기를 저장했어요.</string>
+    <string name="diary_write_label">일기 쓰기</string>
+    <string name="diary_pet_all">전체</string>
+    <string name="diary_pet_section">함께한 반려견 태그 (선택)</string>
+    <string name="diary_pet_hint">하루에 일기는 한 편만 쓸 수 있어요. 태그는 없어도 되고, 등록된 반려견 모두를 붙여도 돼요.</string>
+    <string name="diary_read_full">일기 전문 읽기</string>
+    <string name="diary_more">더보기 (수정 / 삭제)</string>
 </resources>

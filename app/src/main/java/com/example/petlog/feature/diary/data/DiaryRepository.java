@@ -24,14 +24,17 @@ public interface DiaryRepository {
     /** 해당 월의 반려견 이름과 날짜별 기록(일기, 산책, 케어)을 가져온다. 기록이 없는 날은 맵에 없어도 된다. */
     void loadMonth(YearMonth month, Callback<MonthData> callback);
 
-    /** 하루치 일기 전체(본문, 사진 목록). 그날 일기가 없으면 diaryId 가 null 인 DiaryDetail. */
-    void loadDetail(String petId, LocalDate date, Callback<DiaryDetail> callback);
+    /** 그날의 일기 전체(본문, 사진 목록, 태그). 일기는 하루 한 편이다. 없으면 diaryId 가 null 인 DiaryDetail. */
+    void loadDetail(LocalDate date, Callback<DiaryDetail> callback);
 
-    /** 일기 저장(새로 쓰기/고치기). 사진은 draft 의 칸 순서대로 최대 3장. */
+    /**
+     * 일기 저장(새로 쓰기/고치기). 사진은 draft 의 칸 순서대로 최대 3장, 반려견 태그는 0개 ~ 내 반려견 수.
+     * 그날 이미 다른 일기가 있으면 실패한다 (하루 한 편).
+     */
     void save(DiaryDraft draft, Callback<SaveResult> callback);
 
     /** 일기와 그 사진 파일을 지운다. */
-    void delete(String petId, String diaryId, Callback<Void> callback);
+    void delete(String diaryId, Callback<Void> callback);
 
     /** ViewModel 이 사라질 때 호출. 백그라운드 작업 정리용. */
     default void close() {

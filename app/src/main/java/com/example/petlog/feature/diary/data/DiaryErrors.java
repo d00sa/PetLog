@@ -37,6 +37,9 @@ public final class DiaryErrors {
             if (http.status == 401 || http.status == 403) {
                 return "일기를 저장할 권한이 없어요. 관리자에게 일기 쓰기 권한(정책) 적용을 요청해 주세요.";
             }
+            if ("DY001".equals(http.code)) {
+                return "이 날의 일기가 이미 있어요. 일기는 하루에 한 편만 쓸 수 있어요.";
+            }
             if (http.status == 413) {
                 return "사진 용량이 너무 커요. 다른 사진을 골라 주세요.";
             }
