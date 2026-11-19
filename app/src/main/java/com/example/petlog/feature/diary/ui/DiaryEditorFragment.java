@@ -25,6 +25,7 @@ import androidx.navigation.fragment.NavHostFragment;
 
 import com.bumptech.glide.Glide;
 import com.example.petlog.R;
+import com.example.petlog.feature.walk.ui.WalkRepository;
 import com.example.petlog.feature.diary.model.PetInfo;
 import com.example.petlog.feature.diary.model.PhotoSlot;
 import com.example.petlog.feature.diary.util.DiaryFormatter;
@@ -94,6 +95,9 @@ public class DiaryEditorFragment extends Fragment {
         Set<String> defaultTags = new LinkedHashSet<>();
         if (defaults != null) defaultTags.addAll(defaults);
         viewModel.start(pets, date, defaultTags);
+        // 화면이 다시 활성화되면 그동안 저장되거나 삭제된 산책 기록을 반영한다.
+        WalkRepository.getInstance().getChangedWalkId().observe(
+                getViewLifecycleOwner(), id -> viewModel.refreshWalkSummary());
 
         etTitle = view.findViewById(R.id.etTitle);
         etContent = view.findViewById(R.id.etContent);
@@ -130,6 +134,17 @@ public class DiaryEditorFragment extends Fragment {
                 });
 
         // 상태 관찰
+        TextView walkSummary = requireView().findViewById(R.id.tvDiaryWalkSummary);
+        viewModel.getWalkSummary().observe(getViewLifecycleOwner(), record -> {
+            boolean hasWalk = record != null && record.hasWalk();
+            walkSummary.setVisibility(hasWalk ? View.VISIBLE : View.GONE);
+            if (hasWalk) {
+                walkSummary.setText(getString(R.string.diary_editor_walk_summary,
+                        record.getWalkCount(), DiaryFormatter.duration(record.getWalkMinutes()),
+                        DiaryFormatter.distanceKm(record.getDistanceKm())));
+            }
+        });
+
         viewModel.getLoading().observe(getViewLifecycleOwner(), l -> {
             if (Boolean.FALSE.equals(l) && viewModel.consumeSeedText()) {
                 etTitle.setText(viewModel.getTitle());

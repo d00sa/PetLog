@@ -105,6 +105,7 @@ public class DiaryEditorViewModel extends AndroidViewModel {
         repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
             @Override
             public void onSuccess(DiaryDetail d) {
+                walkSummary.postValue(d.getWalkSummary());
                 if (d.exists()) {
                     existing = true;
                     diaryId = d.getDiaryId();
@@ -151,6 +152,29 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     private Set<String> currentTags() {
         Set<String> v = selectedTags.getValue();
         return v == null ? new LinkedHashSet<String>() : v;
+    }
+
+    private final MutableLiveData<com.example.petlog.feature.diary.model.DayRecord> walkSummary =
+            new MutableLiveData<>();
+
+    public LiveData<com.example.petlog.feature.diary.model.DayRecord> getWalkSummary() {
+        return walkSummary;
+    }
+
+    public void refreshWalkSummary() {
+        if (date == null) return;
+        // 작성 중인 제목, 본문, 사진은 유지하고 산책 요약만 갱신한다.
+        repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
+            @Override
+            public void onSuccess(DiaryDetail detail) {
+                walkSummary.postValue(detail.getWalkSummary());
+            }
+
+            @Override
+            public void onError(Exception error) {
+                message.postValue(DiaryErrors.userMessage(error));
+            }
+        });
     }
 
     public LiveData<Boolean> getLoading() { return loading; }

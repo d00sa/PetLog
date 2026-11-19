@@ -25,6 +25,7 @@ import android.util.Log;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
+import java.util.UUID;
 
 public class WalkRepository {
     // DB 저장 요청의 진행 상태를 구분합니다.
@@ -425,6 +426,74 @@ public class WalkRepository {
         }
     }
 
+    private final MutableLiveData<String> changedWalkId = new MutableLiveData<>();
+
+    public LiveData<String> getChangedWalkId() {
+        return changedWalkId;
+    }
+
+    public void deleteWalkRecord(Context context, String recordId, Runnable onDeleted, Runnable onFailed) {
+        if (recordId == null) {
+            _recordsError.setValue("산책 기록 ID가 없습니다.");
+            onFailed.run();
+            return;
+        }
+
+        String id = recordId.trim();
+        try {
+            // UUID의 축약 표기도 거부해 삭제 대상을 정확히 지정한다.
+            if (!UUID.fromString(id).toString().equalsIgnoreCase(id)) {
+                _recordsError.setValue("산책 기록 ID가 올바르지 않습니다.");
+                onFailed.run();
+                return;
+            }
+        } catch (IllegalArgumentException error) {
+            _recordsError.setValue("산책 기록 ID가 올바르지 않습니다.");
+            onFailed.run();
+            return;
+        }
+
+        _recordsError.setValue(null);
+        try {
+            createWalkApi(context).deleteWalk("eq." + id).enqueue(new Callback<List<JsonObject>>() {
+                @Override
+                public void onResponse(Call<List<JsonObject>> call, Response<List<JsonObject>> response) {
+                    if (response.isSuccessful()) {
+                        List<JsonObject> rows = response.body();
+                        // 성공 응답이어도 삭제된 행이 없을 수 있다.
+                        JsonObject row = rows != null && rows.size() == 1 ? rows.get(0) : null;
+                        if (row != null && row.has("id") && row.get("id").isJsonPrimitive()
+                                && id.equalsIgnoreCase(row.get("id").getAsString())) {
+                            Log.d("WalkDelete", "선택한 산책 기록 한 건 삭제 확인");
+                            // 응답에서 선택한 기록의 삭제를 확인한 뒤에만 화면에 알린다.
+                            changedWalkId.setValue(id);
+                            onDeleted.run();
+                        } else {
+                            _recordsError.setValue("산책 기록이 삭제됐는지 확인하지 못했습니다.");
+                            onFailed.run();
+                        }
+                        return;
+                    }
+
+                    if (response.errorBody() != null) {
+                        response.errorBody().close();
+                    }
+                    _recordsError.setValue("산책 기록 삭제 요청에 실패했습니다.");
+                    onFailed.run();
+                }
+
+                @Override
+                public void onFailure(Call<List<JsonObject>> call, Throwable error) {
+                    _recordsError.setValue("연결 상태를 확인해 주세요.");
+                    onFailed.run();
+                }
+            });
+        } catch (IllegalStateException error) {
+            _recordsError.setValue("서버 연결 설정을 확인해 주세요.");
+            onFailed.run();
+        }
+    }
+
     // 선택한 산책 기록 ID로 경로를 조회
     public void loadWalkRoute(Context context, String recordId) {
         // 이전에 선택한 기록의 경로와 오류를 초기화
@@ -623,6 +692,7 @@ public class WalkRepository {
                     // 서버가 저장 성공을 응답했을 때만 SUCCESS로 변경
                     // 기존 Fragment 관찰 코드가 창을 닫고 임시 기록을 비웁
                     Log.d("WalkSave", "산책 기록 저장 성공");
+                    changedWalkId.setValue(body.get("id").getAsString());
                     _saveState.setValue(SaveState.SUCCESS);
                 } else {
                     // RLS·필수 컬럼·중복 ID 등의 오류는 실패로 처리

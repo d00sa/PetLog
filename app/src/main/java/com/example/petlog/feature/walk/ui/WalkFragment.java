@@ -3,6 +3,7 @@ import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.widget.Toast;
 import android.widget.TextView;
@@ -27,6 +28,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.Observer;
 
 import com.naver.maps.geometry.LatLngBounds;
@@ -40,12 +42,16 @@ import com.naver.maps.map.CameraUpdate;
 import com.naver.maps.map.MapView;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.content.res.AppCompatResources;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.text.DateFormat;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -408,7 +414,7 @@ public class WalkFragment extends Fragment {
         // 제목과 내용, 버튼이 들어 있는 새 레이아웃으로 창을 표시
         _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
                 // 둥근 모서리가 적용된 배경을 다이얼로그에 사용
-                .setBackground(androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                .setBackground(AppCompatResources.getDrawable(
                         requireContext(),
                         R.drawable.bg_walk_summary
                 ))
@@ -465,14 +471,14 @@ public class WalkFragment extends Fragment {
             if (record.has("started_at") &&
                !record.get("started_at").isJsonNull()) {
                 Date startedDate = Date.from(
-                        java.time.OffsetDateTime.parse(
+                        OffsetDateTime.parse(
                                 record.get("started_at").getAsString()
                         ).toInstant()
                 );
 
                 startedText = timeFormat.format(startedDate);
             }
-        } catch (java.time.format.DateTimeParseException
+        } catch (DateTimeParseException
                  | IllegalStateException | UnsupportedOperationException error) {
             // 잘못된 시작 시각은 '정보 없음'으로 표시
         }
@@ -482,14 +488,14 @@ public class WalkFragment extends Fragment {
             if (record.has("ended_at") &&
                !record.get("ended_at").isJsonNull()) {
                 Date endedDate = Date.from(
-                        java.time.OffsetDateTime.parse(
+                        OffsetDateTime.parse(
                                 record.get("ended_at").getAsString()
                         ).toInstant()
                 );
 
                 endedText = timeFormat.format(endedDate);
             }
-        } catch (java.time.format.DateTimeParseException
+        } catch (DateTimeParseException
                  | IllegalStateException | UnsupportedOperationException error) {
             // 잘못된 종료 시각은 '정보 없음'으로 표시
         }
@@ -522,11 +528,11 @@ public class WalkFragment extends Fragment {
 
                     elapsedMillis = -1L;
                 } else {
-                    java.time.Instant start = java.time.OffsetDateTime.parse(
+                    Instant start = OffsetDateTime.parse(
                             record.get("started_at").getAsString()
                     ).toInstant();
 
-                    java.time.Instant end = java.time.OffsetDateTime.parse(
+                    Instant end = OffsetDateTime.parse(
                             record.get("ended_at").getAsString()
                     ).toInstant();
 
@@ -547,7 +553,7 @@ public class WalkFragment extends Fragment {
                 ));
             }
 
-        } catch (java.time.format.DateTimeParseException
+        } catch (DateTimeParseException
                  | NumberFormatException | IllegalStateException
                  | UnsupportedOperationException error) {
             // 잘못된 시간 데이터는 초기값인 '정보 없음'을 유지
@@ -703,7 +709,7 @@ public class WalkFragment extends Fragment {
     private void releaseRecordMap(
             MapView recordMapView,
             FrameLayout mapContainer,
-            androidx.lifecycle.Lifecycle mapLifecycle,
+            Lifecycle mapLifecycle,
             DefaultLifecycleObserver mapLifecycleObserver,
             Observer<JsonObject> routeObserver,
             boolean[] mapDestroyed) {
@@ -715,12 +721,12 @@ public class WalkFragment extends Fragment {
         if (!mapDestroyed[0]) {
             // 화면 상태에 따라 아직 필요한 종료 단계만 전달
             if (mapLifecycle.getCurrentState().isAtLeast(
-                    androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    Lifecycle.State.RESUMED)) {
                 recordMapView.onPause();
             }
 
             if (mapLifecycle.getCurrentState().isAtLeast(
-                    androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    Lifecycle.State.STARTED)) {
                 recordMapView.onStop();
             }
 
@@ -744,7 +750,7 @@ public class WalkFragment extends Fragment {
         recordMapView.onCreate(null);
 
         // 창이 닫힌 뒤에도 같은 생명주기 객체로 관찰자를 해제하도록 보관
-        androidx.lifecycle.Lifecycle mapLifecycle = getViewLifecycleOwner().getLifecycle();
+        Lifecycle mapLifecycle = getViewLifecycleOwner().getLifecycle();
 
         // 콜백 사이에서 지도 해제 여부를 공유
         final boolean[] mapDestroyed = {false};
@@ -772,7 +778,7 @@ public class WalkFragment extends Fragment {
                 new MaterialAlertDialogBuilder(requireContext())
                         // 기존 저장창과 같은 둥근 배경 적용
                         .setBackground(
-                                androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                                AppCompatResources.getDrawable(
                                         requireContext(),
                                         R.drawable.bg_walk_summary
                                 )
@@ -786,10 +792,53 @@ public class WalkFragment extends Fragment {
         Button closeButton = recordView.findViewById(R.id.walk_record_close_button);
         closeButton.setOnClickListener(v -> recordDialog.dismiss());
 
+        Button deleteButton = recordView.findViewById(R.id.walk_record_delete_button);
+        deleteButton.setOnClickListener(v -> showDeleteConfirmation(recordId, recordDialog));
+
         // 닫기 버튼·뒤로 가기·바깥 터치 등으로 창이 닫히면 실행
         recordDialog.setOnDismissListener(dialog -> releaseRecordMap(
                 recordMapView, mapContainer, mapLifecycle,
                 mapLifecycleObserver, routeObserver, mapDestroyed));
+    }
+
+    private void showDeleteConfirmation(String recordId, AlertDialog recordDialog) {
+        View confirmView = getLayoutInflater().inflate(
+                R.layout.dialog_walk_record_delete, null, false);
+        AlertDialog confirmDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setBackground(AppCompatResources.getDrawable(
+                        requireContext(), R.drawable.bg_walk_summary))
+                .setView(confirmView)
+                .show();
+
+        // 취소하면 확인창만 닫고 기록 요약창으로 돌아간다.
+        Button cancelButton = confirmView.findViewById(R.id.walk_delete_cancel_button);
+        cancelButton.setOnClickListener(v -> confirmDialog.dismiss());
+
+        Button confirmButton = confirmView.findViewById(R.id.walk_delete_confirm_button);
+        confirmButton.setOnClickListener(v -> {
+            if (!confirmButton.isEnabled()) {
+                return;
+            }
+            Context appContext = requireContext().getApplicationContext();
+
+            // 요청 중 창을 다시 열어 같은 기록을 중복 삭제하지 않도록 막는다.
+            confirmButton.setEnabled(false);
+            cancelButton.setEnabled(false);
+            confirmDialog.setCancelable(false);
+            confirmDialog.setCanceledOnTouchOutside(false);
+
+            _viewModel.deleteWalkRecord(appContext, recordId, () -> {
+                confirmDialog.dismiss();
+                recordDialog.dismiss();
+                _viewModel.loadMySavedRecords(appContext);
+            }, () -> {
+                // 실패 시 확인창을 유지하고 재시도와 취소를 허용한다.
+                confirmButton.setEnabled(true);
+                cancelButton.setEnabled(true);
+                confirmDialog.setCancelable(true);
+                confirmDialog.setCanceledOnTouchOutside(true);
+            });
+        });
     }
 
     // 기록 목록과 기록 선택 동작을 연결
@@ -871,7 +920,7 @@ public class WalkFragment extends Fragment {
 
                 // 사용자가 지도를 움직이는 동안에는 이전 자동 복귀 예약을 취소
                 map.addOnCameraChangeListener((reason, animated) -> {
-                    if (reason == com.naver.maps.map.CameraUpdate.REASON_GESTURE) {
+                    if (reason == CameraUpdate.REASON_GESTURE) {
                         _mapReturnHandler.removeCallbacks(_returnToLocation);
                     }
                 });

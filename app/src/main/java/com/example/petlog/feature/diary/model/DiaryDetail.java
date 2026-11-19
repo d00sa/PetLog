@@ -7,6 +7,7 @@ import java.util.List;
 /** 편집 화면/전문 읽기에 쓰는 하루치 일기 전체. */
 public final class DiaryDetail {
 
+    private final DayRecord walkSummary;
     private final String diaryId;
     private final LocalDate date;
     private final String title;
@@ -16,6 +17,12 @@ public final class DiaryDetail {
 
     public DiaryDetail(String diaryId, LocalDate date, String title, String content,
                        List<DiaryPhoto> photos, List<String> tagPetIds) {
+        this(diaryId, date, title, content, photos, tagPetIds, null);
+    }
+
+    public DiaryDetail(String diaryId, LocalDate date, String title, String content,
+                       List<DiaryPhoto> photos, List<String> tagPetIds, DayRecord walkSummary) {
+        this.walkSummary = walkSummary;
         this.diaryId = diaryId;
         this.date = date;
         this.title = title == null ? "" : title;
@@ -38,6 +45,8 @@ public final class DiaryDetail {
     public List<DiaryPhoto> getPhotos() { return photos; }
 
     public List<String> getTagPetIds() { return tagPetIds; }
+
+    public DayRecord getWalkSummary() { return walkSummary; }
 
     public boolean exists() { return diaryId != null; }
 }

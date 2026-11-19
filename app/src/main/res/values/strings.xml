@@ -18,5 +18,11 @@
     <string name="walk_summary_save">기록 저장</string>
     <string name="walk_record_summary_title">산책 기록</string>
     <string name="walk_record_close">닫기</string>
+    <string name="walk_record_delete">기록 삭제</string>
+    <string name="walk_delete_title">산책 기록을 삭제할까요?</string>
+    <string name="walk_delete_message">삭제한 산책 기록은 복구할 수 없어요.</string>
+    <string name="walk_delete_confirm">삭제</string>
+    <string name="walk_delete_cancel">취소</string>
     <string name="walk_choose_pet">함께 산책한 반려동물 선택</string>
+    <string name="diary_editor_walk_summary">산책 %1$d회 · %2$s · %3$s</string>
 </resources>

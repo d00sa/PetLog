@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.List;
 
 import retrofit2.http.GET;
+import retrofit2.http.DELETE;
 import retrofit2.http.HEAD;
 import retrofit2.http.Query;
 import retrofit2.Call;
@@ -55,4 +56,9 @@ public interface WalkApi {
             // "eq.산책기록UUID" 형식으로 전달
             @Query("id") String recordFilter
     );
+
+    // "eq.산책기록UUID"로 사용자가 선택한 기록 한 건만 지정
+    @Headers("Prefer: return=representation")
+    @DELETE("rest/v1/walks?select=id")
+    Call<List<JsonObject>> deleteWalk(@Query("id") String recordFilter);
 }
