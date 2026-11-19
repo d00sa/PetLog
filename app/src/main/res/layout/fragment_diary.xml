@@ -262,6 +262,13 @@
                 android:visibility="gone"
                 tools:text="보리 2.1km · 콩이 1.4km" />
 
+            <!-- 그날의 일기 -->
+            <LinearLayout
+                android:id="@+id/layoutDiaryList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
             <!-- 그날의 케어 요약 (루틴 수행 + 케어 일정) -->
             <LinearLayout
                 android:id="@+id/layoutCare"
@@ -295,13 +302,6 @@
                     android:textSize="13sp"
                     tools:text="✓ 저녁 식사&#10;✓ 양치&#10;○ 병원" />
             </LinearLayout>
-
-            <!-- 그날의 일기 목록 (반려견별 한 편씩, item_diary_entry 를 Java에서 채움) -->
-            <LinearLayout
-                android:id="@+id/layoutDiaryList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
 
             <!-- 경로 지도: 산책 담당 팀원 화면과 연결 예정 (지금은 숨김) -->
             <TextView

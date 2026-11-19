@@ -2,6 +2,10 @@ package com.example.petlog.feature.care.ui;
 
 import android.Manifest;
 import android.app.DatePickerDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -28,6 +32,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.PopupMenu;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -95,6 +100,13 @@ public class CareFragment extends Fragment {
     private BottomSheetDialog carePicker;
     private boolean completedRoutinesExpanded;
     private boolean completedSchedulesExpanded;
+    private final BroadcastReceiver calendarDateChanged = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (BuildConfig.LOCAL_PREVIEW) loadCare();
+            else cloud.refresh(cloud.state().getValue().petId);
+        }
+    };
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN);
     private final ActivityResultLauncher<String> goalNotificationPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {});
@@ -124,6 +136,11 @@ public class CareFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        IntentFilter calendarChanges = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        calendarChanges.addAction(Intent.ACTION_TIME_CHANGED);
+        calendarChanges.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        ContextCompat.registerReceiver(requireContext(), calendarDateChanged, calendarChanges,
+                ContextCompat.RECEIVER_NOT_EXPORTED);
         if (BuildConfig.LOCAL_PREVIEW) loadCare();
         else {
             CareGoalNotifications.sync(requireContext());
@@ -131,6 +148,12 @@ public class CareFragment extends Fragment {
                     .get(PetViewModel.class).selectedPetId();
             cloud.refresh(profilePet != null ? profilePet : cloud.state().getValue().petId);
         }
+    }
+
+    @Override
+    public void onPause() {
+        requireContext().unregisterReceiver(calendarDateChanged);
+        super.onPause();
     }
 
     private void loadCare() {

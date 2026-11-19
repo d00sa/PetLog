@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.petlog.R;
+import com.example.petlog.feature.care.ui.CareScheduleViewModel;
 import com.example.petlog.feature.walk.ui.WalkRepository;
 import com.example.petlog.feature.diary.model.DayDiary;
 import com.example.petlog.feature.diary.model.DayRecord;
@@ -82,6 +83,8 @@ public class DiaryCalendarFragment extends Fragment {
         // 화면이 다시 활성화되면 그동안 저장되거나 삭제된 산책 기록을 반영한다.
         WalkRepository.getInstance().getChangedWalkId().observe(
                 getViewLifecycleOwner(), id -> viewModel.reload());
+        new ViewModelProvider(requireActivity()).get(CareScheduleViewModel.class)
+                .changedCareId().observe(getViewLifecycleOwner(), id -> viewModel.reload());
         bindViews(view);
 
         // 달력 그리드 (7열)
