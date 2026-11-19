@@ -10,5 +10,6 @@
     <string name="walk_calories_label">소모 칼로리 · kcal</string>
     <string name="walk_steps_label">걸음 수 · 보</string>
     <string name="walk_battery_placeholder">배터리 —</string>
+    <string name="walk_battery_percentage">배터리 %1$d%%</string>
     <string name="walk_metric_placeholder">—</string>
 </resources>

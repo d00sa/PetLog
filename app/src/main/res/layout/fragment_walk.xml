@@ -70,16 +70,13 @@
                             android:textSize="12sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/walk_battery_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                    <ImageView
+                        android:id="@+id/walk_battery_icon"
+                        android:layout_width="32dp"
+                        android:layout_height="18dp"
                         android:layout_marginStart="8dp"
-                        android:gravity="center"
-                        android:padding="8dp"
-                        android:text="@string/walk_battery_placeholder"
-                        android:textColor="#5C524F"
-                        android:textSize="12sp" />
+                        android:contentDescription="@string/walk_battery_placeholder"
+                        android:src="@drawable/ic_walk_battery" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

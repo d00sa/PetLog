@@ -2,14 +2,20 @@ package com.example.petlog.feature.walk.ui;
 import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
 import android.Manifest;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.LayerDrawable;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.widget.Toast;
 import android.widget.TextView;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.os.Bundle;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -98,6 +104,37 @@ public class WalkFragment extends Fragment {
 
     // 경과 시간을 표시할 화면 요소입니다.
     private TextView _elapsedTimeText;
+
+    private final BroadcastReceiver _batteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            View view = getView();
+            if (view == null) {
+                return;
+            }
+
+            ImageView batteryIcon = view.findViewById(R.id.walk_battery_icon);
+            int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+
+            // 잔량을 알 수 없으면 외곽선만 표시하고 접근성 설명도 초기화한다.
+            if (scale <= 0 || level < 0 || level > scale) {
+                batteryIcon.setImageLevel(0);
+                batteryIcon.setContentDescription(getString(R.string.walk_battery_placeholder));
+                return;
+            }
+
+            // Drawable의 채움 범위는 0~10,000이다.
+            batteryIcon.setImageLevel(Math.round(level * 10_000f / scale));
+            // 채움 레이어만 변경하고, 잔량이 회복되면 XML의 원래 색으로 되돌린다.
+            LayerDrawable batteryDrawable = (LayerDrawable) batteryIcon.getDrawable().mutate();
+            boolean lowBattery = level * 5L <= scale;
+            batteryDrawable.findDrawableByLayerId(R.id.walk_battery_fill)
+                    .setTintList(lowBattery ? ColorStateList.valueOf(0xFFB3261E) : null);
+            int percent = Math.round(level * 100f / scale);
+            batteryIcon.setContentDescription(getString(R.string.walk_battery_percentage, percent));
+        }
+    };
 
     // 화면 갱신 작업을 메인 스레드에 예약
     private final Handler _timeHandler = new Handler(Looper.getMainLooper());
@@ -193,6 +230,9 @@ public class WalkFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        // 탭에 들어오면 현재 잔량을 받고, 화면이 보이는 동안 변경도 반영한다.
+        requireContext().registerReceiver(
+                _batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
 
         // 화면에 돌아오면 이전 자동 복귀 예약을 취소
         _mapReturnHandler.removeCallbacks(_returnToLocation);
@@ -216,6 +256,7 @@ public class WalkFragment extends Fragment {
         // 다른 탭으로 이동하거나 화면이 숨겨지면 자동 복귀 예약을 취소
         _mapReturnHandler.removeCallbacks(_returnToLocation);
 
+        requireContext().unregisterReceiver(_batteryReceiver);
         super.onStop();
     }
 
