@@ -10,10 +10,13 @@ import com.example.petlog.feature.diary.data.DiaryRows.PetRow;
 import com.example.petlog.feature.diary.data.DiaryRows.ScheduleRow;
 import com.example.petlog.feature.diary.data.DiaryRows.SignedRow;
 import com.example.petlog.feature.diary.data.DiaryRows.WalkRow;
+import com.example.petlog.feature.diary.model.DayDiary;
 import com.example.petlog.feature.diary.model.DayRecord;
 import com.example.petlog.feature.diary.model.DiaryDetail;
 import com.example.petlog.feature.diary.model.DiaryDraft;
+import com.example.petlog.feature.diary.model.DiaryPhoto;
 import com.example.petlog.feature.diary.model.MonthData;
+import com.example.petlog.feature.diary.model.PetInfo;
 import com.example.petlog.feature.diary.model.SaveResult;
 import com.example.petlog.feature.diary.util.DiaryPlan;
 import com.example.petlog.feature.diary.util.DiaryRules;
@@ -65,8 +68,10 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     private final DiaryApi api;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService fan = Executors.newFixedThreadPool(4);
-    private PetRow pet; // 한 번 찾으면 재사용 (worker 스레드에서만 접근)
+    private String ownerId; // 한 번 찾으면 재사용 (worker 스레드에서만 접근)
+    private volatile List<PetInfo> knownPets = Collections.emptyList(); // 마지막으로 확인한 내 반려견들
     private volatile boolean photoEmbedWorks = true;  // diary_photos 테이블이 없으면 false
+    private volatile boolean tagEmbedWorks = true;    // diary_pet_tags 테이블이 없으면 false
     private volatile boolean elapsedColumnWorks = true; // walks.elapsed_ms 가 없으면 false
 
     public SupabaseDiaryRepository(Context context) {
@@ -88,11 +93,10 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     }
 
     @Override
-    public void loadDetail(final String petId, final LocalDate date,
-                           final Callback<DiaryDetail> callback) {
+    public void loadDetail(final LocalDate date, final Callback<DiaryDetail> callback) {
         worker.execute(() -> {
             try {
-                callback.onSuccess(loadDetailBlocking(petId, date));
+                callback.onSuccess(loadDetailBlocking(date));
             } catch (IOException | RuntimeException e) {
                 callback.onError(e);
             }
@@ -111,10 +115,10 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     }
 
     @Override
-    public void delete(final String petId, final String diaryId, final Callback<Void> callback) {
+    public void delete(final String diaryId, final Callback<Void> callback) {
         worker.execute(() -> {
             try {
-                deleteBlocking(petId, diaryId);
+                deleteBlocking(diaryId);
                 callback.onSuccess(null);
             } catch (IOException | RuntimeException e) {
                 callback.onError(e);
@@ -147,11 +151,17 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     }
 
     private MonthData loadMonthBlocking(YearMonth month) throws IOException {
-        PetRow current = requirePetOrNull();
-        if (current == null) {
-            return new MonthData(null, Collections.<LocalDate, DayRecord>emptyMap());
+        // 반려견은 그 사이 추가/삭제될 수 있어 달을 불러올 때마다 다시 확인한다 (가벼운 조회 1건)
+        List<PetRow> petRows = loadPets();
+        if (petRows.isEmpty()) {
+            knownPets = Collections.emptyList();
+            return new MonthData(Collections.<PetInfo>emptyList(),
+                    Collections.<String, Map<LocalDate, DayRecord>>emptyMap(),
+                    Collections.<LocalDate, DayDiary>emptyMap(), null);
         }
-        final String petFilter = "eq." + DiaryHttp.requireUuid(current.id);
+        final List<PetInfo> pets = toPets(petRows);
+        knownPets = pets;
+        final String petFilter = petFilter(pets); // 내 모든 반려견
         final ZoneId zone = ZoneId.systemDefault();
         final DateTimeFormatter iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
         final List<String> dateRange = Arrays.asList(
@@ -199,8 +209,9 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         Map<String, String> photoUrls = new HashMap<>();
         if (!buildPhotoUrls(coverPaths, photoUrls)) warnings.add("일부 사진을 불러오지 못했어요.");
 
-        return new MonthData(current.id, current.name,
-                DiaryRowMapper.toRecords(diaries, walks, careRecords, schedules, photoUrls, zone),
+        return new MonthData(pets,
+                DiaryRowMapper.toRecordsByPet(pets, walks, careRecords, schedules, zone),
+                DiaryRowMapper.toDiaries(pets, diaries, photoUrls),
                 warnings.isEmpty() ? null : joinWarnings(warnings));
     }
 
@@ -213,17 +224,42 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         return sb.toString();
     }
 
-    /** 사진 목록까지 함께 읽고, diary_photos 테이블이 아직 없으면 사진 목록 없이 다시 읽는다. */
+    private static String diarySelect(boolean photos, boolean tags) {
+        return "id,pet_id,entry_date,title,content,photo_path"
+                + (photos ? ",diary_photos(storage_path,is_cover,sort_order)" : "")
+                + (tags ? ",diary_pet_tags(pet_id)" : "");
+    }
+
+    /**
+     * 일기를 사진 목록/태그와 함께 읽는다. diary_photos 나 diary_pet_tags 테이블이 아직 없으면
+     * (마이그레이션 전) 없는 부분만 빼고 다시 읽는다. 태그가 없으면 일기의 pet_id 를 태그로 본다 (DiaryRowMapper).
+     */
     private List<DiaryRow> fetchDiaries(String petFilter, List<String> dates) throws IOException {
-        if (photoEmbedWorks) {
+        boolean p = photoEmbedWorks;
+        boolean t = tagEmbedWorks;
+        List<boolean[]> attempts = new ArrayList<>();
+        attempts.add(new boolean[]{p, t});
+        if (p && t) {
+            attempts.add(new boolean[]{false, true});
+            attempts.add(new boolean[]{true, false});
+            attempts.add(new boolean[]{false, false});
+        } else if (p || t) {
+            attempts.add(new boolean[]{false, false});
+        }
+        IOException last = null;
+        for (boolean[] a : attempts) {
             try {
-                return DiaryHttp.execute(api.diaries(petFilter, dates));
+                List<DiaryRow> rows = DiaryHttp.execute(
+                        api.diaries(diarySelect(a[0], a[1]), petFilter, dates));
+                photoEmbedWorks = a[0];
+                tagEmbedWorks = a[1];
+                return rows;
             } catch (IOException e) {
                 if (!DiaryHttp.isMissing(e)) throw e;
-                photoEmbedWorks = false;
+                last = e;
             }
         }
-        return DiaryHttp.execute(api.diariesPlain(petFilter, dates));
+        throw last;
     }
 
     private List<WalkRow> fetchWalks(String petFilter, List<String> range) throws IOException {
@@ -238,33 +274,59 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         return DiaryHttp.execute(api.walksLegacy(petFilter, range));
     }
 
-    private DiaryDetail loadDetailBlocking(String petId, LocalDate date) throws IOException {
-        String pid = DiaryHttp.requireUuid(petId);
-        DiaryRow row = latestOnDate(pid, date);
+    private DiaryDetail loadDetailBlocking(LocalDate date) throws IOException {
+        List<PetInfo> pets = petsNow();
+        DiaryRow row = pets.isEmpty() ? null : latestOnDate(petFilter(pets), date);
         if (row == null) {
-            return new DiaryDetail(null, pid, date, "", "", Collections.emptyList());
+            return new DiaryDetail(null, date, "", "", Collections.<DiaryPhoto>emptyList(),
+                    Collections.<String>emptyList());
         }
         Map<String, String> urls = new HashMap<>();
         buildPhotoUrls(new LinkedHashSet<>(DiaryRowMapper.allPhotoPaths(row)), urls);
-        return new DiaryDetail(row.id, pid, date, row.title, row.content,
-                DiaryRowMapper.detailPhotos(row, urls));
+        return new DiaryDetail(row.id, date, row.title, row.content,
+                DiaryRowMapper.detailPhotos(row, urls), DiaryRowMapper.tagPetIds(pets, row));
     }
 
-    private DiaryRow latestOnDate(String petId, LocalDate date) throws IOException {
-        List<DiaryRow> rows = fetchDiaries("eq." + petId,
+    /** 그날의 일기 (사용자당 하루 한 편. 예전 데이터에 여러 편이 있으면 가장 나중 것). */
+    private DiaryRow latestOnDate(String petFilter, LocalDate date) throws IOException {
+        List<DiaryRow> rows = fetchDiaries(petFilter,
                 Arrays.asList("gte." + date, "lte." + date));
         return rows.isEmpty() ? null : rows.get(rows.size() - 1);
     }
 
-    private PetRow requirePetOrNull() throws IOException {
-        if (pet != null) return pet;
-        JsonObject user = DiaryHttp.execute(api.user());
-        if (user == null || !user.has("id")) throw new IOException("User ID is missing");
-        String ownerId = DiaryHttp.requireUuid(user.get("id").getAsString());
-        List<PetRow> pets = DiaryHttp.execute(api.firstPet("eq." + ownerId));
-        if (pets.isEmpty()) return null; // 반려견이 아직 없으면 저장하지 않고 다음에 다시 확인
-        pet = pets.get(0);
-        return pet;
+    /** 내 반려견들 (서버에서 다시 확인). */
+    private List<PetInfo> petsNow() throws IOException {
+        List<PetInfo> pets = toPets(loadPets());
+        knownPets = pets;
+        return pets;
+    }
+
+    private static List<PetInfo> toPets(List<PetRow> rows) {
+        List<PetInfo> pets = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            PetRow p = rows.get(i);
+            pets.add(new PetInfo(DiaryHttp.requireUuid(p.id), p.name, i));
+        }
+        return pets;
+    }
+
+    /** PostgREST 필터: 내 모든 반려견 "in.(a,b,c)". */
+    private static String petFilter(List<PetInfo> pets) {
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < pets.size(); i++) {
+            if (i > 0) ids.append(',');
+            ids.append(pets.get(i).getId());
+        }
+        return "in.(" + ids + ")";
+    }
+
+    private List<PetRow> loadPets() throws IOException {
+        if (ownerId == null) {
+            JsonObject user = DiaryHttp.execute(api.user());
+            if (user == null || !user.has("id")) throw new IOException("User ID is missing");
+            ownerId = DiaryHttp.requireUuid(user.get("id").getAsString());
+        }
+        return DiaryHttp.execute(api.pets("eq." + ownerId));
     }
 
     /**
@@ -313,9 +375,14 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
      * 저장 순서와 이유:
      * 1) 새 사진을 먼저 올린다 — 여기서 실패하면 DB 는 그대로라 일기가 반쯤 저장되는 일이 없다.
      * 2) diaries 행을 저장한다 (새 일기의 id 는 화면이 미리 만든 값이라 재시도해도 중복 행이 안 생긴다).
+     *    하루 한 편 규칙은 DB(diaries_one_per_day 트리거)가 지켜 주며, 어기면 DY001 오류가 난다.
      * 3) diary_photos 를 통째로 교체한다. 이 테이블이 없거나 실패하면 대표 사진 1장만 diaries.photo_path 로 남긴다.
-     * 4) 화면에서 뺀 예전 사진 파일을 지운다 (실패해도 저장 결과에는 영향 없음).
+     * 4) diary_pet_tags 를 통째로 교체한다 (태그 0개면 지우기만). 실패하면 안내만 하고 일기는 저장된 채로 둔다.
+     * 5) 화면에서 뺀 예전 사진 파일을 지운다 (실패해도 저장 결과에는 영향 없음).
      * 2)에서 실패하면 1)에서 올린 파일을 되돌려 지운다.
+     *
+     * diaries.pet_id(NOT NULL)는 일기의 "기준 반려견"이다: 고치는 일기는 원래 값 그대로, 새 일기는 첫 번째 태그
+     * (태그가 없으면 첫 번째 반려견). 태그와는 별개이며, 사진 저장 폴더({pet_id}/…)도 이 반려견을 쓴다.
      */
     private SaveResult saveBlocking(DiaryDraft draft) throws IOException {
         DiaryRules.Problem problem = DiaryRules.validate(draft.getTitle(), draft.getContent(),
@@ -323,17 +390,23 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         if (problem != DiaryRules.Problem.NONE) {
             throw new IllegalArgumentException("Invalid diary: " + problem);
         }
-        String petId = DiaryHttp.requireUuid(draft.getPetId());
+        List<PetInfo> pets = petsNow();
+        if (pets.isEmpty()) throw new IllegalStateException("No pets");
         String diaryId = DiaryHttp.requireUuid(draft.getDiaryId());
         LocalDate date = draft.getDate();
 
-        List<String> serverPaths = new ArrayList<>();
-        if (draft.isExisting()) {
-            DiaryRow current = latestOnDate(petId, date);
-            if (current != null) serverPaths.addAll(DiaryRowMapper.allPhotoPaths(current));
-        }
+        // 태그: 내 반려견만, 등록 순서대로, 중복 없이 (0개 ~ 반려견 수)
+        List<String> tags = new ArrayList<>();
+        for (PetInfo p : pets) if (draft.getTagPetIds().contains(p.getId())) tags.add(p.getId());
 
-        DiaryPlan plan = DiaryPlan.build(petId, date, serverPaths, draft.getSlots(),
+        DiaryRow current = latestOnDate(petFilter(pets), date); // 그날의 일기
+        boolean update = draft.isExisting() && current != null && diaryId.equals(current.id);
+        String anchorPetId = update && current.petId != null ? current.petId
+                : (tags.isEmpty() ? pets.get(0).getId() : tags.get(0));
+        List<String> serverPaths = new ArrayList<>();
+        if (update) serverPaths.addAll(DiaryRowMapper.allPhotoPaths(current));
+
+        DiaryPlan plan = DiaryPlan.build(anchorPetId, date, serverPaths, draft.getSlots(),
                 () -> UUID.randomUUID().toString());
 
         List<String> uploaded = new ArrayList<>();
@@ -348,13 +421,13 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
             body.addProperty("content", DiaryRules.cleanContent(draft.getContent()));
             if (plan.coverPath == null) body.add("photo_path", JsonNull.INSTANCE);
             else body.addProperty("photo_path", plan.coverPath);
-            writeDiaryRow(draft.isExisting(), petId, diaryId, date, body);
+            writeDiaryRow(update, anchorPetId, diaryId, date, body);
         } catch (IOException | RuntimeException e) {
             removeQuietly(uploaded);
             throw e;
         }
 
-        String warning = null;
+        List<String> warnings = new ArrayList<>();
         List<String> toDelete = new ArrayList<>();
         try {
             replacePhotoRows(diaryId, plan);
@@ -364,26 +437,33 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
             for (String path : uploaded) if (!path.equals(plan.coverPath)) toDelete.add(path);
             if (DiaryHttp.isMissing(e)) {
                 toDelete.addAll(plan.deletions); // 사진 테이블이 없으니 예전 파일도 연결돼 있지 않다
-                warning = plan.rows.size() > 1
-                        ? "사진 " + plan.rows.size() + "장 중 대표 사진 1장만 저장됐어요. 관리자에게 일기 사진 테이블(diary_photos) 적용을 요청해 주세요."
-                        : null;
+                if (plan.rows.size() > 1) {
+                    warnings.add("사진 " + plan.rows.size() + "장 중 대표 사진 1장만 저장됐어요. 관리자에게 일기 사진 테이블(diary_photos) 적용을 요청해 주세요.");
+                }
             } else {
-                warning = "사진 목록을 저장하지 못해 대표 사진만 저장했어요. 잠시 후 다시 저장해 주세요.";
+                warnings.add("사진 목록을 저장하지 못해 대표 사진만 저장했어요. 잠시 후 다시 저장해 주세요.");
             }
         }
+        try {
+            replaceTagRows(diaryId, tags);
+        } catch (IOException e) {
+            warnings.add(DiaryHttp.isMissing(e)
+                    ? "반려견 태그는 아직 저장되지 않았어요. 관리자에게 일기 태그 테이블(diary_pet_tags) 적용을 요청해 주세요."
+                    : "반려견 태그를 저장하지 못했어요. 잠시 후 다시 저장해 주세요.");
+        }
         removeQuietly(toDelete);
-        return new SaveResult(diaryId, warning);
+        return new SaveResult(diaryId, warnings.isEmpty() ? null : joinWarnings(warnings));
     }
 
-    private void writeDiaryRow(boolean existing, String petId, String diaryId, LocalDate date,
+    private void writeDiaryRow(boolean update, String anchorPetId, String diaryId, LocalDate date,
                                JsonObject body) throws IOException {
-        if (existing) {
-            DiaryHttp.executeVoid(api.updateDiary("eq." + diaryId, "eq." + petId, json(body)));
+        if (update) {
+            DiaryHttp.executeVoid(api.updateDiary("eq." + diaryId, json(body)));
             return;
         }
         JsonObject insert = new JsonObject();
         insert.addProperty("id", diaryId);
-        insert.addProperty("pet_id", petId);
+        insert.addProperty("pet_id", anchorPetId);
         insert.addProperty("entry_date", date.toString());
         for (Map.Entry<String, com.google.gson.JsonElement> e : body.entrySet()) {
             insert.add(e.getKey(), e.getValue());
@@ -393,8 +473,21 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         } catch (IOException e) {
             if (!DiaryHttp.isDuplicate(e)) throw e;
             // 같은 id 로 이미 들어갔다면(재시도) 내용만 갱신한다.
-            DiaryHttp.executeVoid(api.updateDiary("eq." + diaryId, "eq." + petId, json(body)));
+            DiaryHttp.executeVoid(api.updateDiary("eq." + diaryId, json(body)));
         }
+    }
+
+    private void replaceTagRows(String diaryId, List<String> tags) throws IOException {
+        DiaryHttp.executeVoid(api.deleteTagRows("eq." + diaryId));
+        if (tags.isEmpty()) return;
+        JsonArray rows = new JsonArray();
+        for (String petId : tags) {
+            JsonObject o = new JsonObject();
+            o.addProperty("diary_id", diaryId);
+            o.addProperty("pet_id", petId);
+            rows.add(o);
+        }
+        DiaryHttp.executeVoid(api.insertTagRows(RequestBody.create(rows.toString(), JSON)));
     }
 
     private void replacePhotoRows(String diaryId, DiaryPlan plan) throws IOException {
@@ -412,8 +505,7 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         DiaryHttp.executeVoid(api.insertPhotoRows(RequestBody.create(rows.toString(), JSON)));
     }
 
-    private void deleteBlocking(String petId, String diaryId) throws IOException {
-        String pid = DiaryHttp.requireUuid(petId);
+    private void deleteBlocking(String diaryId) throws IOException {
         String did = DiaryHttp.requireUuid(diaryId);
 
         // 지울 사진 파일 경로를 먼저 알아 둔다 (행을 지우고 나면 알 수 없다).
@@ -421,13 +513,11 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         try {
             List<DiaryRow> rows;
             try {
-                rows = photoEmbedWorks
-                        ? DiaryHttp.execute(api.diaryById("eq." + did, "eq." + pid))
-                        : DiaryHttp.execute(api.diaryByIdPlain("eq." + did, "eq." + pid));
+                rows = DiaryHttp.execute(api.diaryById(diarySelect(photoEmbedWorks, false), "eq." + did));
             } catch (IOException e) {
-                if (!DiaryHttp.isMissing(e)) throw e;
+                if (!DiaryHttp.isMissing(e) || !photoEmbedWorks) throw e;
                 photoEmbedWorks = false;
-                rows = DiaryHttp.execute(api.diaryByIdPlain("eq." + did, "eq." + pid));
+                rows = DiaryHttp.execute(api.diaryById(diarySelect(false, false), "eq." + did));
             }
             for (DiaryRow r : rows) paths.addAll(DiaryRowMapper.allPhotoPaths(r));
         } catch (IOException e) {
@@ -441,7 +531,8 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         } catch (IOException e) {
             if (!DiaryHttp.isMissing(e)) throw e; // 사진 테이블이 없으면 지울 행도 없다
         }
-        DiaryHttp.executeVoid(api.deleteDiary("eq." + did, "eq." + pid));
+        // 태그 행은 일기를 지울 때 함께 지워진다 (on delete cascade).
+        DiaryHttp.executeVoid(api.deleteDiary("eq." + did));
         removeQuietly(paths);
     }
 

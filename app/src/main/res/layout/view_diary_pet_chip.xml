@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 반려견 칩: 달력 보기 필터와 일기 편집 화면의 반려견 태그가 함께 쓴다. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="36dp"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/diary_bg_pet_chip"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center"
+    android:minWidth="56dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:textColor="@color/diary_text_primary"
+    android:textSize="13sp"
+    android:textStyle="bold" />

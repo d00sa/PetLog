@@ -6,8 +6,11 @@ import com.example.petlog.feature.diary.data.DiaryRows.PhotoRow;
 import com.example.petlog.feature.diary.data.DiaryRows.ScheduleRow;
 import com.example.petlog.feature.diary.data.DiaryRows.WalkRow;
 import com.example.petlog.feature.diary.model.CareItem;
+import com.example.petlog.feature.diary.model.DayDiary;
 import com.example.petlog.feature.diary.model.DayRecord;
 import com.example.petlog.feature.diary.model.DiaryPhoto;
+import com.example.petlog.feature.diary.model.PetInfo;
+import com.example.petlog.feature.diary.model.PetWalk;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -139,6 +142,80 @@ public final class DiaryRowMapper {
                                                       List<CareRecordRow> careRecords,
                                                       List<ScheduleRow> schedules,
                                                       Map<String, String> photoUrls, ZoneId zone) {
+        return build(null, diaries, walks, careRecords, schedules, photoUrls, zone);
+    }
+
+    /**
+     * 여러 반려견의 산책/케어 행을 반려견별로 나눠 각각 날짜별 기록으로 만든다 (반려견 id → 날짜별 기록).
+     * 각 행의 pet_id 로 나누며, 내 반려견 목록에 없는 pet_id 의 행은 무시한다.
+     * 일기는 반려견 소속이 아니라 태그를 가지므로 여기서 다루지 않는다 (toDiaries 참고).
+     */
+    public static Map<String, Map<LocalDate, DayRecord>> toRecordsByPet(
+            List<PetInfo> pets, List<WalkRow> walks, List<CareRecordRow> careRecords,
+            List<ScheduleRow> schedules, ZoneId zone) {
+        Map<String, Map<LocalDate, DayRecord>> out = new HashMap<>();
+        for (PetInfo pet : pets) {
+            String id = pet.getId();
+            List<WalkRow> w = new ArrayList<>();
+            if (walks != null) for (WalkRow r : walks) if (r != null && id.equals(r.petId)) w.add(r);
+            List<CareRecordRow> c = new ArrayList<>();
+            if (careRecords != null) {
+                for (CareRecordRow r : careRecords) {
+                    if (r != null && r.routine != null && id.equals(r.routine.petId)) c.add(r);
+                }
+            }
+            List<ScheduleRow> s = new ArrayList<>();
+            if (schedules != null) for (ScheduleRow r : schedules) if (r != null && id.equals(r.petId)) s.add(r);
+            out.put(id, build(pet, null, w, c, s, null, zone));
+        }
+        return out;
+    }
+
+    /**
+     * 일기 행을 날짜별 일기(하루 한 편)로 만든다. 같은 날짜에 여러 행이 있으면 목록에서 뒤에 오는 것을 쓴다.
+     * 태그는 diary_pet_tags 에서 오며, 태그 테이블이 아직 없으면(row.tags == null) 예전처럼 그 일기의
+     * pet_id 반려견 한 마리를 태그로 본다. 태그는 내 반려견 목록의 등록 순서대로 정렬한다.
+     */
+    public static Map<LocalDate, DayDiary> toDiaries(List<PetInfo> pets, List<DiaryRow> diaries,
+                                                     Map<String, String> photoUrls) {
+        Map<LocalDate, DayDiary> out = new HashMap<>();
+        if (diaries == null) return out;
+        for (DiaryRow d : diaries) {
+            if (d == null || d.entryDate == null) continue;
+            String cover = coverPath(d);
+            String uri = cover != null && photoUrls != null ? photoUrls.get(cover) : null;
+            out.put(LocalDate.parse(d.entryDate), new DayDiary(d.id, blankToNull(d.title),
+                    blankToNull(d.content), uri, photoCount(d), tagPets(pets, d)));
+        }
+        return out;
+    }
+
+    /** 일기의 태그 반려견 id (내 반려견 등록 순서). */
+    public static List<String> tagPetIds(List<PetInfo> pets, DiaryRow d) {
+        List<String> ids = new ArrayList<>();
+        for (PetInfo p : tagPets(pets, d)) ids.add(p.getId());
+        return ids;
+    }
+
+    private static List<PetInfo> tagPets(List<PetInfo> pets, DiaryRow d) {
+        Set<String> wanted = new HashSet<>();
+        if (d.tags == null) {
+            if (d.petId != null) wanted.add(d.petId);
+        } else {
+            for (DiaryRows.TagRow t : d.tags) if (t != null && t.petId != null) wanted.add(t.petId);
+        }
+        List<PetInfo> out = new ArrayList<>();
+        for (PetInfo p : pets) if (wanted.contains(p.getId())) out.add(p);
+        return out;
+    }
+
+    private static Map<LocalDate, DayRecord> build(PetInfo pet, List<DiaryRow> diaries,
+                                                   List<WalkRow> walks,
+                                                   List<CareRecordRow> careRecords,
+                                                   List<ScheduleRow> schedules,
+                                                   Map<String, String> photoUrls, ZoneId zone) {
+        final String petId = pet == null ? null : pet.getId();
+        final String petName = pet == null ? null : pet.getName();
         Map<LocalDate, DiaryRow> diaryByDate = new HashMap<>();
         if (diaries != null) {
             for (DiaryRow d : diaries) {
@@ -179,7 +256,7 @@ public final class DiaryRowMapper {
                 String category = r.routine == null ? null : r.routine.category;
                 addCare(careByDate, LocalDate.parse(r.performedOn),
                         new CareItem(CareItem.Kind.ROUTINE, title == null || title.trim().isEmpty() ? "케어" : title,
-                                category, true));
+                                category, true, petId, petName));
             }
         }
         if (schedules != null) {
@@ -190,7 +267,7 @@ public final class DiaryRowMapper {
                 addCare(careByDate, date,
                         new CareItem(CareItem.Kind.SCHEDULE,
                                 s.title == null || s.title.trim().isEmpty() ? "케어 일정" : s.title,
-                                s.category, done));
+                                s.category, done, petId, petName));
             }
         }
 
@@ -217,16 +294,22 @@ public final class DiaryRowMapper {
                 photos = photoCount(d);
             }
             List<CareItem> care = careByDate.get(date);
-            out.put(date, new DayRecord.Builder(date)
+            DayRecord.Builder b = new DayRecord.Builder(date)
                     .photoUri(photoUri)
                     .walk(wd == null ? 0 : wd.meters / 1000.0,
                             wd == null ? 0 : (int) Math.round(wd.seconds / 60.0),
                             wd == null ? 0 : wd.count,
                             wd == null ? null : wd.firstStart)
-                    .diary(diaryId, title, text, d != null)
                     .photoCount(photos)
-                    .care(care)
-                    .build());
+                    .care(care);
+            if (d != null) {
+                b.setDiary(new DayDiary(diaryId, title, text, photoUri, photos));
+            }
+            if (wd != null && pet != null) {
+                b.addWalkStat(new PetWalk(petId, petName, wd.meters / 1000.0,
+                        (int) Math.round(wd.seconds / 60.0), wd.count));
+            }
+            out.put(date, b.build());
         }
         return out;
     }

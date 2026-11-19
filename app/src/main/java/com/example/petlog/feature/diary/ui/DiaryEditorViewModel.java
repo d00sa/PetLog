@@ -16,6 +16,7 @@ import com.example.petlog.feature.diary.data.SupabaseDiaryRepository;
 import com.example.petlog.feature.diary.model.DiaryDetail;
 import com.example.petlog.feature.diary.model.DiaryDraft;
 import com.example.petlog.feature.diary.model.DiaryPhoto;
+import com.example.petlog.feature.diary.model.PetInfo;
 import com.example.petlog.feature.diary.model.PhotoSlot;
 import com.example.petlog.feature.diary.model.SaveResult;
 import com.example.petlog.feature.diary.util.DiaryRules;
@@ -24,7 +25,9 @@ import com.example.petlog.feature.diary.util.PhotoSlots;
 import java.io.File;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,8 +58,11 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> processingPhotos = new MutableLiveData<>(false);
     private final MutableLiveData<String> message = new MutableLiveData<>();
     private final MutableLiveData<Saved> saved = new MutableLiveData<>();
+    private final MutableLiveData<Set<String>> selectedTags =
+            new MutableLiveData<Set<String>>(new LinkedHashSet<String>());
 
-    private String petId;
+    private List<PetInfo> pets = new ArrayList<>();
+    private Set<String> initialTags = new LinkedHashSet<>();
     private LocalDate date;
     private String diaryId;
     private boolean existing;
@@ -80,21 +86,30 @@ public class DiaryEditorViewModel extends AndroidViewModel {
         this.repository = repository;
     }
 
-    /** 화면이 열릴 때 한 번 호출. 이미 시작했으면 (화면 회전) 무시한다. */
-    public void start(String petId, LocalDate date) {
+    /**
+     * 화면이 열릴 때 한 번 호출. 이미 시작했으면 (화면 회전) 무시한다.
+     * 일기는 하루 한 편이라, 그날 일기가 이미 있으면 그 일기를 고치는 화면이 된다.
+     * @param pets 태그로 붙일 수 있는 내 반려견들 (0개 ~ 전부 고를 수 있다)
+     * @param defaultTagIds 새 일기일 때 처음 태그해 둘 반려견 (달력에서 한 마리만 보고 있었다면 그 아이)
+     */
+    public void start(List<PetInfo> pets, LocalDate date, Set<String> defaultTagIds) {
         if (started) return;
         started = true;
-        this.petId = petId;
+        this.pets = new ArrayList<>(pets);
+        this.initialTags = new LinkedHashSet<>(defaultTagIds);
+        selectedTags.setValue(new LinkedHashSet<>(initialTags));
         this.date = date;
         this.diaryId = UUID.randomUUID().toString(); // 새 일기용. 기존 일기가 있으면 아래에서 바뀐다.
         DiaryPhotoProcessor.clearAll(getApplication());
         loading.setValue(true);
-        repository.loadDetail(petId, date, new DiaryRepository.Callback<DiaryDetail>() {
+        repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
             @Override
             public void onSuccess(DiaryDetail d) {
                 if (d.exists()) {
                     existing = true;
                     diaryId = d.getDiaryId();
+                    initialTags = new LinkedHashSet<>(d.getTagPetIds());
+                    selectedTags.postValue(new LinkedHashSet<>(initialTags));
                     title = d.getTitle();
                     content = d.getContent();
                     List<PhotoSlot> list = new ArrayList<>();
@@ -118,6 +133,25 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     }
 
     public LiveData<List<PhotoSlot>> getSlots() { return slots; }
+
+    public List<PetInfo> getPets() { return pets; }
+
+    /** 일기에 붙인 반려견 태그 (반려견 id 들, 0개 ~ 전부). */
+    public LiveData<Set<String>> getSelectedTags() { return selectedTags; }
+
+    /** 태그를 켜고 끈다. 반려견이 한 마리도 선택되지 않아도(태그 0개) 괜찮다. */
+    public void toggleTag(String petId) {
+        if (petId == null) return;
+        Set<String> next = new LinkedHashSet<>(currentTags());
+        if (!next.remove(petId)) next.add(petId);
+        selectedTags.setValue(next);
+        dirty = true;
+    }
+
+    private Set<String> currentTags() {
+        Set<String> v = selectedTags.getValue();
+        return v == null ? new LinkedHashSet<String>() : v;
+    }
 
     public LiveData<Boolean> getLoading() { return loading; }
 
@@ -161,7 +195,8 @@ public class DiaryEditorViewModel extends AndroidViewModel {
 
     /** 저장하지 않은 변경이 있는지 (뒤로 가기 확인용). */
     public boolean hasUnsavedChanges() {
-        return dirty || !title.equals(initialTitle) || !content.equals(initialContent);
+        return dirty || !title.equals(initialTitle) || !content.equals(initialContent)
+                || !currentTags().equals(initialTags);
     }
 
     public int remainingPhotos() {
@@ -235,7 +270,7 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     public void save() {
         if (Boolean.TRUE.equals(saving.getValue()) || Boolean.TRUE.equals(processingPhotos.getValue())
                 || Boolean.TRUE.equals(loading.getValue())) return;
-        if (petId == null) {
+        if (pets.isEmpty()) {
             message.setValue("등록된 반려견이 없어요. 반려견을 먼저 등록해 주세요.");
             return;
         }
@@ -262,7 +297,8 @@ public class DiaryEditorViewModel extends AndroidViewModel {
                 break;
         }
         saving.setValue(true);
-        DiaryDraft draft = new DiaryDraft(petId, date, diaryId, existing, title, content, photos);
+        DiaryDraft draft = new DiaryDraft(date, diaryId, existing, new ArrayList<>(currentTags()),
+                title, content, photos);
         repository.save(draft, new DiaryRepository.Callback<SaveResult>() {
             @Override
             public void onSuccess(SaveResult result) {

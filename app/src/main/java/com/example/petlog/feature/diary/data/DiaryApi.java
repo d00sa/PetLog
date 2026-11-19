@@ -17,42 +17,38 @@ import retrofit2.http.POST;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 
-/** 일기 화면이 쓰는 Supabase 요청 목록 (pets, diaries, diary_photos, walks, care_*, Storage). */
+/** 일기 화면이 쓰는 Supabase 요청 목록 (pets, diaries, diary_photos, diary_pet_tags, walks, care_*, Storage). */
 public interface DiaryApi {
-
-    String DIARY_COLUMNS = "id,pet_id,entry_date,title,content,photo_path";
 
     @GET("auth/v1/user")
     Call<JsonObject> user();
 
-    /** 내 반려견 중 가장 먼저 등록한 한 마리. */
-    @GET("rest/v1/pets?select=id,name&order=created_at.asc,id.asc&limit=1")
-    Call<List<DiaryRows.PetRow>> firstPet(@Query("owner_id") String owner);
+    /** 내 반려견 전체 (등록 순서). */
+    @GET("rest/v1/pets?select=id,name&order=created_at.asc,id.asc")
+    Call<List<DiaryRows.PetRow>> pets(@Query("owner_id") String owner);
 
     // ---------- 조회 ----------
 
-    /** 기간 안의 일기 + 사진 목록(diary_photos). diary_photos 테이블이 없으면 실패하므로 아래 Plain 으로 다시 시도한다. */
-    @GET("rest/v1/diaries?select=id,pet_id,entry_date,title,content,photo_path,diary_photos(storage_path,is_cover,sort_order)&order=entry_date.asc,created_at.asc")
-    Call<List<DiaryRows.DiaryRow>> diaries(@Query("pet_id") String pet,
+    /**
+     * 기간 안의 일기. select 에 사진(diary_photos(...))/태그(diary_pet_tags(pet_id)) 포함 여부를 호출하는 쪽이 정한다
+     * (테이블이 아직 없으면 그 부분을 빼고 다시 조회하기 위해). pet 은 내 모든 반려견 "in.(a,b)".
+     */
+    @GET("rest/v1/diaries?order=entry_date.asc,created_at.asc")
+    Call<List<DiaryRows.DiaryRow>> diaries(@Query(value = "select", encoded = true) String select,
+                                           @Query("pet_id") String pet,
                                            @Query("entry_date") List<String> dates);
 
-    @GET("rest/v1/diaries?select=id,pet_id,entry_date,title,content,photo_path&order=entry_date.asc,created_at.asc")
-    Call<List<DiaryRows.DiaryRow>> diariesPlain(@Query("pet_id") String pet,
-                                                @Query("entry_date") List<String> dates);
-
-    /** 일기 한 건을 id 로 조회 (지울 사진 경로를 알아내는 용도). */
-    @GET("rest/v1/diaries?select=id,pet_id,entry_date,title,content,photo_path,diary_photos(storage_path,is_cover,sort_order)")
-    Call<List<DiaryRows.DiaryRow>> diaryById(@Query("id") String id, @Query("pet_id") String pet);
-
-    @GET("rest/v1/diaries?select=id,pet_id,entry_date,title,content,photo_path")
-    Call<List<DiaryRows.DiaryRow>> diaryByIdPlain(@Query("id") String id, @Query("pet_id") String pet);
+    /** 일기 한 편을 id 로 조회 (지울 사진 경로를 알아내는 용도). */
+    @GET("rest/v1/diaries")
+    Call<List<DiaryRows.DiaryRow>> diaryById(@Query(value = "select", encoded = true) String select,
+                                             @Query("id") String id);
 
     /** 산책. elapsed_ms 컬럼이 없는 DB 에서는 walksLegacy 를 쓴다. */
-    @GET("rest/v1/walks?select=id,started_at,ended_at,elapsed_ms,distance_m&order=started_at.asc")
+    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,elapsed_ms,distance_m&order=started_at.asc")
     Call<List<DiaryRows.WalkRow>> walks(@Query("pet_id") String pet,
                                         @Query("started_at") List<String> range);
 
-    @GET("rest/v1/walks?select=id,started_at,ended_at,distance_m&order=started_at.asc")
+    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,distance_m&order=started_at.asc")
     Call<List<DiaryRows.WalkRow>> walksLegacy(@Query("pet_id") String pet,
                                               @Query("started_at") List<String> range);
 
@@ -62,7 +58,7 @@ public interface DiaryApi {
                                                     @Query("performed_on") List<String> dates);
 
     /** 케어 일정(예정 + 완료). */
-    @GET("rest/v1/care_schedules?select=id,title,category,scheduled_at,completed_at&order=scheduled_at.asc")
+    @GET("rest/v1/care_schedules?select=id,pet_id,title,category,scheduled_at,completed_at&order=scheduled_at.asc")
     Call<List<DiaryRows.ScheduleRow>> careSchedules(@Query("pet_id") String pet,
                                                     @Query("scheduled_at") List<String> range);
 
@@ -74,12 +70,11 @@ public interface DiaryApi {
 
     @Headers("Prefer: return=minimal")
     @PATCH("rest/v1/diaries")
-    Call<ResponseBody> updateDiary(@Query("id") String id, @Query("pet_id") String pet,
-                                   @Body RequestBody body);
+    Call<ResponseBody> updateDiary(@Query("id") String id, @Body RequestBody body);
 
     @Headers("Prefer: return=minimal")
     @DELETE("rest/v1/diaries")
-    Call<ResponseBody> deleteDiary(@Query("id") String id, @Query("pet_id") String pet);
+    Call<ResponseBody> deleteDiary(@Query("id") String id);
 
     @Headers("Prefer: return=minimal")
     @DELETE("rest/v1/diary_photos")
@@ -88,6 +83,14 @@ public interface DiaryApi {
     @Headers("Prefer: return=minimal")
     @POST("rest/v1/diary_photos")
     Call<ResponseBody> insertPhotoRows(@Body RequestBody body);
+
+    @Headers("Prefer: return=minimal")
+    @DELETE("rest/v1/diary_pet_tags")
+    Call<ResponseBody> deleteTagRows(@Query("diary_id") String diary);
+
+    @Headers("Prefer: return=minimal")
+    @POST("rest/v1/diary_pet_tags")
+    Call<ResponseBody> insertTagRows(@Body RequestBody body);
 
     // ---------- Storage ----------
 
