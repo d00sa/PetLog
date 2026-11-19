@@ -3,6 +3,8 @@ package com.example.petlog.feature.care.ui;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import java.io.File;
@@ -10,6 +12,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.UUID;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Category;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Period;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Pet;
@@ -17,6 +22,36 @@ import com.example.petlog.feature.care.ui.CarePreviewViewModel.Routine;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Schedule;
 
 public class CareLocalStoreTest {
+    @Test
+    public void frequentlyUsedRoutineTimesReplaceDefaultsWithoutDuplicates() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String testFile = "routine-time-test-" + UUID.randomUUID();
+        Context isolated = new ContextWrapper(context) {
+            @Override
+            public SharedPreferences getSharedPreferences(String name, int mode) {
+                return super.getSharedPreferences(testFile, mode);
+            }
+        };
+        LocalTime morning = LocalTime.of(8, 30);
+        LocalTime afternoon = LocalTime.of(16, 0);
+        LocalTime evening = LocalTime.of(19, 30);
+        LocalTime custom = LocalTime.of(21, 15);
+        try {
+            assertEquals(Arrays.asList(morning, afternoon, evening),
+                    CareRoutineTimeHistory.suggestions(isolated));
+            CareRoutineTimeHistory.record(isolated, morning);
+            assertEquals(Arrays.asList(morning, afternoon, evening),
+                    CareRoutineTimeHistory.suggestions(isolated));
+            CareRoutineTimeHistory.record(isolated, custom);
+            CareRoutineTimeHistory.record(isolated, custom);
+            CareRoutineTimeHistory.record(isolated, null);
+            assertEquals(Arrays.asList(custom, morning, afternoon),
+                    CareRoutineTimeHistory.suggestions(isolated));
+        } finally {
+            context.deleteSharedPreferences(testFile);
+        }
+    }
+
     @Test
     public void routinesChecksSchedulesAndPetSelectionSurviveReload() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

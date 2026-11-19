@@ -2,16 +2,23 @@ package com.example.petlog.feature.care.data;
 
 import android.content.Context;
 import com.example.petlog.feature.auth.data.AuthRepository;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import okhttp3.ResponseBody;
@@ -34,6 +41,8 @@ public final class CareScheduleRepository {
     public static final class ScheduleRow {
         public String id;
         @SerializedName("pet_id") public String petId;
+        @SerializedName("shared_group_id") public String sharedGroupId;
+        public transient List<String> sharedPetIds = Collections.emptyList();
         public String category;
         public String title;
         public String notes;
@@ -102,6 +111,25 @@ public final class CareScheduleRepository {
         return execute(api.schedules("eq." + requireUuid(petId), null));
     }
 
+    public void loadSharedParticipants(List<ScheduleRow> schedules) throws IOException {
+        Map<String, List<String>> participants = new HashMap<>();
+        for (ScheduleRow row : schedules) {
+            if (row.sharedGroupId != null) participants.putIfAbsent(requireUuid(row.sharedGroupId), new ArrayList<>());
+        }
+        if (participants.isEmpty()) return;
+        List<String> groups = new ArrayList<>(participants.keySet());
+        for (int start = 0; start < groups.size(); start += 30) {
+            String filter = "in.(" + String.join(",", groups.subList(start, Math.min(start + 30, groups.size()))) + ")";
+            for (ScheduleRow member : execute(api.sharedSchedules(filter))) {
+                List<String> ids = participants.get(member.sharedGroupId);
+                if (ids != null) ids.add(member.petId);
+            }
+        }
+        for (ScheduleRow row : schedules) {
+            if (row.sharedGroupId != null) row.sharedPetIds = participants.get(row.sharedGroupId);
+        }
+    }
+
     public ScheduleRow addSchedule(String id, String petId, String category, String title,
                                    String notes, LocalDate date) throws IOException {
         return addSchedule(id, petId, category, title, notes, date.atStartOfDay(ZoneId.systemDefault())
@@ -114,14 +142,9 @@ public final class CareScheduleRepository {
         requireUuid(id);
         requireUuid(petId);
         if (title.trim().isEmpty() || time == null) throw new IllegalArgumentException("Invalid schedule");
-        JsonObject body = new JsonObject();
+        JsonObject body = scheduleValues(category, title, notes, time, hasTime, kind, reminder);
         body.addProperty("id", id);
         body.addProperty("pet_id", petId);
-        body.addProperty("category", category);
-        body.addProperty("title", title.trim());
-        body.addProperty("notes", notes);
-        body.addProperty("scheduled_at", time.toString());
-        if (hasTime) putTiming(body, time, kind, reminder);
         try {
             List<ScheduleRow> created = execute(api.createSchedule(body));
             if (created.size() != 1) throw new IOException("Created schedule is unavailable");
@@ -142,6 +165,68 @@ public final class CareScheduleRepository {
         return row;
     }
 
+    public List<ScheduleRow> addSharedSchedule(String groupId, List<String> petIds, String category,
+                                              String title, String notes, OffsetDateTime time,
+                                              String kind, Instant reminder) throws IOException {
+        String group = "eq." + requireUuid(groupId);
+        JsonArray body = new JsonArray();
+        for (String petId : petIds) {
+            JsonObject row = scheduleValues(category, title, notes, time, true, kind, reminder);
+            row.addProperty("id", UUID.nameUUIDFromBytes((groupId + ":" + petId)
+                    .getBytes(StandardCharsets.UTF_8)).toString());
+            row.addProperty("pet_id", requireUuid(petId));
+            row.addProperty("shared_group_id", groupId);
+            body.add(row);
+        }
+        List<ScheduleRow> rows;
+        try {
+            rows = execute(api.createSharedSchedule(body));
+        } catch (DatabaseException error) {
+            if (!"23505".equals(error.code)) throw error;
+            rows = execute(api.sharedSchedules(group));
+        }
+        HashSet<String> foundPets = new HashSet<>();
+        for (ScheduleRow row : rows) {
+            foundPets.add(row.petId);
+            if (!groupId.equals(row.sharedGroupId) || !time.toInstant().equals(row.instant())
+                    || !title.trim().equals(row.title) || !category.equals(row.category)
+                    || !Objects.equals(notes, row.notes) || !Objects.equals(kind, row.reminderKind)
+                    || !Objects.equals(reminder, row.remindAt == null ? null : Instant.parse(row.remindAt))) {
+                throw new IOException("Saved schedule does not match the request");
+            }
+        }
+        if (!foundPets.equals(new HashSet<>(petIds))) throw new IOException("Shared schedule is incomplete");
+        return rows;
+    }
+
+    public List<ScheduleRow> updateSharedSchedule(ScheduleRow schedule, String category, String title,
+                                                 String notes, OffsetDateTime time, String kind,
+                                                 Instant reminder) throws IOException {
+        JsonObject values = scheduleValues(category, title, notes, time, true, kind, reminder);
+        List<ScheduleRow> rows = execute(api.updateSharedSchedule(
+                "eq." + requireUuid(schedule.sharedGroupId), "is.null", "eq." + schedule.scheduledAt,
+                RequestBody.create(values.toString(), MediaType.get("application/json"))));
+        if (rows.isEmpty()) throw new IOException("Shared schedule changed");
+        return rows;
+    }
+
+    public List<ScheduleRow> completeSharedSchedule(ScheduleRow schedule, Instant completed) throws IOException {
+        String group = "eq." + requireUuid(schedule.sharedGroupId);
+        JsonObject values = new JsonObject();
+        values.addProperty("completed_at", completed.toString());
+        List<ScheduleRow> rows = execute(api.updateSharedSchedule(group, "is.null", "eq." + schedule.scheduledAt,
+                RequestBody.create(values.toString(), MediaType.get("application/json"))));
+        if (rows.isEmpty()) rows = execute(api.sharedSchedules(group));
+        if (rows.isEmpty() || rows.stream().anyMatch(row -> row.completedAt == null)) {
+            throw new IOException("Shared schedule changed");
+        }
+        return rows;
+    }
+
+    public List<ScheduleRow> deleteSharedSchedule(String groupId) throws IOException {
+        return execute(api.deleteSharedSchedule("eq." + requireUuid(groupId)));
+    }
+
     public ScheduleRow updateSchedule(ScheduleRow schedule, String category, String title,
                                       String notes, LocalDate date) throws IOException {
         OffsetDateTime time = date.equals(schedule.date()) ? OffsetDateTime.parse(schedule.scheduledAt)
@@ -156,17 +241,23 @@ public final class CareScheduleRepository {
         String petId = requireUuid(schedule.petId);
         if (title.trim().isEmpty() || time == null) throw new IllegalArgumentException("Invalid schedule");
 
+        JsonObject body = scheduleValues(category, title, notes, time, hasTime, kind, reminder);
+        // Keep explicit JSON nulls when the user clears the reminder.
+        RequestBody patch = RequestBody.create(body.toString(), MediaType.get("application/json"));
+        List<ScheduleRow> saved = execute(api.updateSchedule("eq." + id, "eq." + petId, patch));
+        if (saved.size() != 1) throw new IOException("Updated schedule is unavailable");
+        return saved.get(0);
+    }
+
+    private static JsonObject scheduleValues(String category, String title, String notes, OffsetDateTime time,
+                                             boolean hasTime, String kind, Instant reminder) {
         JsonObject body = new JsonObject();
         body.addProperty("category", category);
         body.addProperty("title", title.trim());
         body.addProperty("notes", notes);
         body.addProperty("scheduled_at", time.toString());
         if (hasTime) putTiming(body, time, kind, reminder);
-        // Keep explicit JSON nulls when the user clears the reminder.
-        RequestBody patch = RequestBody.create(body.toString(), MediaType.get("application/json"));
-        List<ScheduleRow> saved = execute(api.updateSchedule("eq." + id, "eq." + petId, patch));
-        if (saved.size() != 1) throw new IOException("Updated schedule is unavailable");
-        return saved.get(0);
+        return body;
     }
 
     private static void putTiming(JsonObject body, OffsetDateTime time, String kind, Instant reminder) {

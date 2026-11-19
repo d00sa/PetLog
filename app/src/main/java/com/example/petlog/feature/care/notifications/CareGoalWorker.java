@@ -49,7 +49,6 @@ public final class CareGoalWorker extends Worker {
                     if (row.completedAt != null) continue;
                     Instant due = CareScheduleRepository.completionTime(row);
                     if (!now.isBefore(due)) {
-                        schedules.completeSchedule(row, due);
                         ScheduleNotificationReceiver.cancel(context, row.id);
                     } else if (row.remindAt != null && row.reminderKind != null
                             && !now.isBefore(Instant.parse(row.remindAt))) {

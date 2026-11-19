@@ -48,6 +48,7 @@ public final class PetViewModel extends AndroidViewModel {
     LiveData<Status> status() { return status; }
     LiveData<SaveStatus> saveStatus() { return saveStatus; }
     LiveData<PetProfile> selected() { return selected; }
+    public String selectedPetId() { return selectedId; }
     LiveData<Integer> weeklyWalks() { return weeklyWalks; }
     List<PetProfile> profiles() { return profiles; }
     Error loadError() { return loadError; }

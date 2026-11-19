@@ -135,7 +135,7 @@ public class CarePreviewViewModel extends AndroidViewModel {
 
         LocalDate nextDate(LocalDate today) {
             if (!date.isBefore(today)) return date;
-            if (!monthly) return null;
+            if (!monthly) return date;
             YearMonth month = YearMonth.from(today);
             LocalDate occurrence = inMonth(month);
             return occurrence.isBefore(today) ? inMonth(month.plusMonths(1)) : occurrence;

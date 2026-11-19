@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/care_time_sheet_surface">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:accessibilityHeading="true"
+                android:text="케어 날짜 선택" android:textColor="#2F2019"
+                android:textSize="24sp" android:textStyle="bold" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/care_date_close" style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:contentDescription="날짜 선택 닫기" android:text="×"
+                android:textColor="#2F2019" android:textSize="23sp" />
+        </LinearLayout>
+
+        <com.google.android.material.chip.ChipGroup android:id="@+id/care_date_shortcuts"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp" app:chipSpacingHorizontal="6dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:background="@drawable/care_field" android:orientation="vertical"
+            android:paddingHorizontal="4dp" android:paddingVertical="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/care_date_previous" style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:contentDescription="이전 달" android:text="‹"
+                    android:textColor="#2F2019" android:textSize="23sp" />
+                <TextView android:id="@+id/care_date_month" android:layout_width="0dp"
+                    android:layout_height="wrap_content" android:layout_weight="1"
+                    android:gravity="center" android:accessibilityLiveRegion="polite"
+                    android:textColor="#2F2019" android:textSize="19sp" android:textStyle="bold" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/care_date_next" style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:contentDescription="다음 달" android:text="›"
+                    android:textColor="#2F2019" android:textSize="23sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/care_date_grid" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:paddingVertical="6dp" android:text="● 케어 일정이 있는 날"
+                android:textColor="#934D13" android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:background="@drawable/care_field"
+            android:orientation="vertical" android:padding="12dp">
+            <TextView android:id="@+id/care_date_selection" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:accessibilityLiveRegion="polite"
+                android:textColor="#2F2019" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/care_date_events" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:textColor="#785A48" android:textSize="14sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton android:id="@+id/care_date_apply"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:minHeight="52dp" android:text="날짜 적용"
+            android:textColor="#2F2019" android:textStyle="bold"
+            app:backgroundTint="@color/care_date_apply_background" app:cornerRadius="24dp" />
+    </LinearLayout>
+</ScrollView>

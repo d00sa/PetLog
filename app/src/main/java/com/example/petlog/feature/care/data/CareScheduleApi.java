@@ -1,5 +1,6 @@
 package com.example.petlog.feature.care.data;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
 import okhttp3.ResponseBody;
@@ -32,6 +33,24 @@ public interface CareScheduleApi {
     @Headers("Prefer: return=representation")
     @POST("rest/v1/care_schedules")
     Call<List<CareScheduleRepository.ScheduleRow>> createSchedule(@Body JsonObject body);
+
+    @GET("rest/v1/care_schedules")
+    Call<List<CareScheduleRepository.ScheduleRow>> sharedSchedules(@Query("shared_group_id") String group);
+
+    @Headers("Prefer: return=representation")
+    @POST("rest/v1/care_schedules")
+    Call<List<CareScheduleRepository.ScheduleRow>> createSharedSchedule(@Body JsonArray body);
+
+    @Headers("Prefer: return=representation")
+    @PATCH("rest/v1/care_schedules")
+    Call<List<CareScheduleRepository.ScheduleRow>> updateSharedSchedule(
+            @Query("shared_group_id") String group, @Query("completed_at") String completed,
+            @Query("scheduled_at") String originalTime, @Body RequestBody body);
+
+    @Headers("Prefer: return=representation")
+    @DELETE("rest/v1/care_schedules")
+    Call<List<CareScheduleRepository.ScheduleRow>> deleteSharedSchedule(
+            @Query("shared_group_id") String group);
 
     @Headers("Prefer: return=representation")
     @PATCH("rest/v1/care_schedules")

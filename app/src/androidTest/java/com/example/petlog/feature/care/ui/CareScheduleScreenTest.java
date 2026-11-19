@@ -49,23 +49,13 @@ public class CareScheduleScreenTest {
             onView(withId(R.id.care_add_schedule)).perform(scrollTo(), click());
             onView(withHint("일정 이름")).perform(scrollTo(), replaceText(title), closeSoftKeyboard());
             onView(withText("날짜 선택")).perform(scrollTo(), click());
-            onView(withId(android.R.id.button1)).perform(click());
+            onView(withId(R.id.care_date_apply)).perform(scrollTo(), click());
             onView(withText("일정 시간 선택")).perform(scrollTo(), click());
-            onView(isAssignableFrom(android.widget.TimePicker.class)).perform(new androidx.test.espresso.ViewAction() {
-                @Override public org.hamcrest.Matcher<android.view.View> getConstraints() {
-                    return isAssignableFrom(android.widget.TimePicker.class);
-                }
-                @Override public String getDescription() {
-                    return "Set the appointment to 23:59";
-                }
-                @Override public void perform(androidx.test.espresso.UiController controller, android.view.View view) {
-                    android.widget.TimePicker picker = (android.widget.TimePicker) view;
-                    picker.setHour(23);
-                    picker.setMinute(59);
-                }
-            });
-            onView(withId(android.R.id.button1)).perform(click());
-            onView(withId(android.R.id.button1)).perform(click());
+            onView(withId(R.id.care_time_pm)).perform(click());
+            onView(withId(R.id.care_time_hour)).perform(setWheelValue(11));
+            onView(withId(R.id.care_time_minute)).perform(setWheelValue(59));
+            onView(withId(R.id.care_time_apply)).perform(scrollTo(), click());
+            onView(withId(R.id.care_editor_save)).perform(scrollTo(), click());
             CareScheduleViewModel.State saved = awaitReady(scenario);
             assertNotNull("Form must confirm the saved schedule: " + saved.error, saved.savedId);
             assertTrue(repository.schedules(petId).stream().anyMatch(row -> title.equals(row.title)
@@ -86,22 +76,9 @@ public class CareScheduleScreenTest {
             String dateLabel = today.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE", Locale.KOREAN));
             onView(withText(dateLabel)).perform(scrollTo(), click());
             LocalDate editedDate = today.plusDays(1);
-            onView(isAssignableFrom(android.widget.DatePicker.class)).perform(new androidx.test.espresso.ViewAction() {
-                @Override public org.hamcrest.Matcher<android.view.View> getConstraints() {
-                    return isAssignableFrom(android.widget.DatePicker.class);
-                }
-
-                @Override public String getDescription() {
-                    return "Set the schedule date to tomorrow";
-                }
-
-                @Override public void perform(androidx.test.espresso.UiController controller, android.view.View view) {
-                    ((android.widget.DatePicker) view).updateDate(
-                            editedDate.getYear(), editedDate.getMonthValue() - 1, editedDate.getDayOfMonth());
-                }
-            });
-            onView(withId(android.R.id.button1)).perform(click());
-            onView(withId(android.R.id.button1)).perform(click());
+            onView(withText(org.hamcrest.Matchers.startsWith("내일 "))).perform(click());
+            onView(withId(R.id.care_date_apply)).perform(scrollTo(), click());
+            onView(withId(R.id.care_editor_save)).perform(scrollTo(), click());
             awaitReady(scenario);
             assertTrue(repository.schedules(petId).stream().anyMatch(row -> saved.savedId.equals(row.id)
                     && editedTitle.equals(row.title) && editedNotes.equals(row.notes)
@@ -131,6 +108,20 @@ public class CareScheduleScreenTest {
                 }
             }
         }
+    }
+
+    private static androidx.test.espresso.ViewAction setWheelValue(int value) {
+        return new androidx.test.espresso.ViewAction() {
+            @Override public org.hamcrest.Matcher<android.view.View> getConstraints() {
+                return isAssignableFrom(android.widget.NumberPicker.class);
+            }
+            @Override public String getDescription() {
+                return "Set time wheel to " + value;
+            }
+            @Override public void perform(androidx.test.espresso.UiController controller, android.view.View view) {
+                ((android.widget.NumberPicker) view).setValue(value);
+            }
+        };
     }
 
     private CareScheduleViewModel.State awaitReady(ActivityScenario<MainActivity> scenario)

@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFF7F3"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:paddingHorizontal="12dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/care_editor_back"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/care_go_back"
+            android:text="‹"
+            android:textColor="#2F2019"
+            android:textSize="28sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/care_routine_editor_title"
+            android:textColor="#2F2019"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:focusableInTouchMode="true"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/care_field"
+                android:gravity="center_vertical"
+                android:padding="14dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/care_routine_pet_photo"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="#FAE08C"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_pet"
+                    app:contentPadding="12dp"
+                    app:shapeAppearance="@style/PetLogCircleShape" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/care_routine_pet_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="#2F2019"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/care_routine_pet_scope"
+                        android:textColor="#785A48" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                style="@style/CareRoutineFieldHeading"
+                android:layout_marginTop="20dp"
+                android:text="@string/care_routine_category" />
+
+            <LinearLayout
+                android:id="@+id/care_routine_categories"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                style="@style/CareRoutineFieldHeading"
+                android:layout_marginTop="16dp"
+                android:labelFor="@id/care_routine_name"
+                android:text="@string/care_routine_name_label" />
+
+            <EditText
+                android:id="@+id/care_routine_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/care_routine_name_hint"
+                android:inputType="textCapSentences"
+                android:maxLength="60"
+                android:singleLine="true" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/care_surface"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    style="@style/CareRoutineFieldHeading"
+                    android:text="@string/care_routine_goal" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/care_routine_period"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:checkedButton="@id/care_routine_daily"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/care_routine_daily"
+                        style="@style/CareRoutinePeriodButton"
+                        android:text="@string/care_routine_daily" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/care_routine_weekly"
+                        style="@style/CareRoutinePeriodButton"
+                        android:text="@string/care_routine_weekly" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/care_routine_monthly"
+                        style="@style/CareRoutinePeriodButton"
+                        android:text="@string/care_routine_monthly" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/care_field"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:labelFor="@id/care_routine_target"
+                        android:text="@string/care_routine_target_label"
+                        android:textColor="#2F2019"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/care_routine_decrease"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="@string/care_routine_decrease"
+                        android:text="−"
+                        android:textColor="#785A48"
+                        android:textSize="20sp" />
+
+                    <EditText
+                        android:id="@+id/care_routine_target"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:inputType="number"
+                        android:maxLength="2"
+                        android:minHeight="48dp"
+                        android:selectAllOnFocus="true"
+                        android:singleLine="true"
+                        android:text="1"
+                        android:textColor="#2F2019"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/care_routine_increase"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="@string/care_routine_increase"
+                        android:text="+"
+                        android:textColor="#8C460E"
+                        android:textSize="20sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/care_surface"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    style="@style/CareRoutineFieldHeading"
+                    android:text="@string/care_routine_preferred_time" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/care_routine_time"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/care_routine_time_empty"
+                    android:textColor="#2F2019"
+                    app:backgroundTint="#FCEDE8" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/care_routine_clear_time"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/care_routine_clear_time"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/CareRoutineFieldHeading"
+                    android:layout_marginTop="12dp"
+                    android:labelFor="@id/care_routine_note"
+                    android:text="@string/care_routine_note" />
+
+                <EditText
+                    android:id="@+id/care_routine_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top|start"
+                    android:hint="@string/care_routine_note_hint"
+                    android:inputType="textCapSentences|textMultiLine"
+                    android:maxLength="160"
+                    android:minLines="2" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="8dp">
+
+        <TextView
+            android:id="@+id/care_routine_save_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="#8F3022"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/care_routine_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="54dp"
+            android:text="@string/care_routine_save"
+            android:textColor="#2F2019"
+            android:textStyle="bold"
+            app:backgroundTint="#FFAA60"
+            app:cornerRadius="24dp" />
+    </LinearLayout>
+</LinearLayout>

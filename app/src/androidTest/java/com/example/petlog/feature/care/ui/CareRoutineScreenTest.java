@@ -5,6 +5,7 @@ import static androidx.test.espresso.action.ViewActions.*;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.*;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
@@ -37,10 +38,10 @@ public class CareRoutineScreenTest {
             awaitReady(scenario);
             onView(withId(R.id.care_add_routine)).perform(scrollTo(), click());
             // 빈 이름은 저장하지 않고 입력 오류를 표시해야 합니다.
-            onView(withId(android.R.id.button1)).perform(click());
+            onView(withId(R.id.care_routine_save)).perform(click());
             onView(withHint("항목 이름")).check(matches(hasErrorText("이름을 입력해 주세요.")));
             onView(withHint("항목 이름")).perform(scrollTo(), replaceText(title), closeSoftKeyboard());
-            onView(withId(android.R.id.button1)).perform(click());
+            onView(withId(R.id.care_routine_save)).perform(click());
             CareScheduleViewModel.State saved = awaitReady(scenario);
             assertNotNull(saved.savedId);
             String routineId = saved.savedId;
@@ -50,6 +51,7 @@ public class CareRoutineScreenTest {
             scenario.recreate();
             CareScheduleViewModel.State reloaded = awaitReady(scenario);
             assertEquals(1, reloaded.records.stream().filter(row -> routineId.equals(row.routineId)).count());
+            onView(withText(startsWith("목표를 채운 케어 ("))).perform(scrollTo(), click());
             onView(withText(title)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withContentDescription(title + " 오늘 완료 1회 취소")).perform(scrollTo(), click());
             assertFalse(awaitReady(scenario).records.stream().anyMatch(row -> routineId.equals(row.routineId)));

@@ -74,6 +74,8 @@ public class CareScheduleViewModel extends AndroidViewModel {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, PendingCompletion> pendingCompletions = new HashMap<>();
+    private boolean refreshPending;
+    private String pendingPet;
 
     public CareScheduleViewModel(Application application) {
         super(application);
@@ -85,7 +87,11 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     void refresh(String requestedPet) {
         State current = state.getValue();
-        if (current.busy) return;
+        if (current.busy) {
+            refreshPending = true;
+            pendingPet = requestedPet;
+            return;
+        }
         state.setValue(current.status(true, null, null));
         worker.execute(() -> {
             try {
@@ -102,9 +108,14 @@ public class CareScheduleViewModel extends AndroidViewModel {
         });
     }
 
-    void add(String id, String petId, String category, String title, String notes,
+    void add(String id, String petId, List<String> petIds, String category, String title, String notes,
              OffsetDateTime date, String kind, Instant reminder) {
         write(petId, current -> {
+            if (petIds.size() > 1) {
+                List<ScheduleRow> rows = schedules().addSharedSchedule(id, petIds, category, title,
+                        notes, date, kind, reminder);
+                return applySharedSchedules(current, id, rows, false);
+            }
             ScheduleRow saved = schedules().addSchedule(id, petId, category, title, notes, date,
                     true, kind, reminder);
             ScheduleNotificationReceiver.sync(getApplication(), saved);
@@ -115,6 +126,11 @@ public class CareScheduleViewModel extends AndroidViewModel {
     void updateSchedule(ScheduleRow schedule, String category, String title, String notes,
                         OffsetDateTime date, String kind, Instant reminder) {
         write(schedule.petId, current -> {
+            if (schedule.sharedGroupId != null) {
+                List<ScheduleRow> rows = schedules().updateSharedSchedule(schedule, category, title,
+                        notes, date, kind, reminder);
+                return applySharedSchedules(current, schedule.id, rows, true);
+            }
             ScheduleRow updated = schedules().updateSchedule(schedule, category, title, notes,
                     date, true, kind, reminder);
             ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
@@ -125,7 +141,13 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     void deleteSchedule(ScheduleRow schedule) {
         write(schedule.petId, current -> {
-            schedules().deleteSchedule(schedule.id, schedule.petId);
+            if (schedule.sharedGroupId == null) {
+                schedules().deleteSchedule(schedule.id, schedule.petId);
+            } else {
+                for (ScheduleRow row : schedules().deleteSharedSchedule(schedule.sharedGroupId)) {
+                    ScheduleNotificationReceiver.cancel(getApplication(), row.id);
+                }
+            }
             ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
             return replaceSchedule(current, schedule.id, null);
         });
@@ -133,11 +155,30 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     void completeSchedule(ScheduleRow schedule) {
         write(schedule.petId, current -> {
+            if (schedule.sharedGroupId != null) {
+                List<ScheduleRow> rows = schedules().completeSharedSchedule(schedule, Instant.now());
+                return applySharedSchedules(current, schedule.id, rows, true);
+            }
             ScheduleRow updated = schedules().completeSchedule(schedule, Instant.now());
             if (updated != null && updated.completedAt == null) throw new IOException("Schedule changed");
             ScheduleNotificationReceiver.cancel(getApplication(), schedule.id);
             return replaceSchedule(current, schedule.id, updated);
         });
+    }
+
+    private State applySharedSchedules(State current, String savedId, List<ScheduleRow> rows,
+                                       boolean cancelPrevious) throws IOException {
+        ScheduleRow selected = null;
+        for (ScheduleRow row : rows) {
+            if (cancelPrevious) ScheduleNotificationReceiver.cancel(getApplication(), row.id);
+            ScheduleNotificationReceiver.sync(getApplication(), row);
+            if (current.petId.equals(row.petId)) selected = row;
+        }
+        if (selected == null) throw new IOException("Shared schedule is unavailable for the selected pet");
+        List<String> members = new ArrayList<>();
+        for (ScheduleRow row : rows) members.add(row.petId);
+        selected.sharedPetIds = members;
+        return replaceSchedule(current, selected.id, selected).status(false, null, savedId);
     }
 
     private State replaceSchedule(State current, String id, ScheduleRow updated) {
@@ -153,7 +194,10 @@ public class CareScheduleViewModel extends AndroidViewModel {
 
     void addRoutine(String id, String petId, String category, String title,
                     String notes, String period, int target, LocalTime time) {
-        write(petId, id, () -> routines().addRoutine(id, petId, category, title, notes, period, target, time));
+        write(petId, id, () -> {
+            routines().addRoutine(id, petId, category, title, notes, period, target, time);
+            CareRoutineTimeHistory.record(getApplication(), time);
+        });
     }
 
     void deleteRoutine(String petId, String routineId) {
@@ -199,7 +243,7 @@ public class CareScheduleViewModel extends AndroidViewModel {
                 return load(current.pets, petId).status(false, null, savedId);
             } catch (IOException error) {
                 return current.status(false,
-                        "저장은 확인했지만 목록 갱신에 실패했어요. 새로고침해 주세요.", savedId);
+                        "저장은 확인했지만 목록을 불러오지 못했어요. 케어 탭에 다시 들어와 주세요.", savedId);
             }
         });
     }
@@ -224,19 +268,15 @@ public class CareScheduleViewModel extends AndroidViewModel {
         }
         CareScheduleRepository repository = schedules();
         List<ScheduleRow> rows = repository.schedules(petId);
-        List<ScheduleRow> refreshed = new ArrayList<>();
+        repository.loadSharedParticipants(rows);
         for (ScheduleRow row : rows) {
-            Instant due = CareScheduleRepository.completionTime(row);
-            if (row.completedAt == null && !Instant.now().isBefore(due)) {
-                ScheduleRow completed = repository.completeSchedule(row, due);
-                if (completed != null) refreshed.add(completed);
+            if (row.completedAt == null && !CareScheduleRepository.completionTime(row).isAfter(Instant.now())) {
                 ScheduleNotificationReceiver.cancel(getApplication(), row.id);
             } else {
-                refreshed.add(row);
                 ScheduleNotificationReceiver.sync(getApplication(), row);
             }
         }
-        return new State(pets, refreshed, routines().routines(petId),
+        return new State(pets, rows, routines().routines(petId),
                 routines().records(petId, LocalDate.now()), petId, false, null, null);
     }
 
@@ -258,6 +298,10 @@ public class CareScheduleViewModel extends AndroidViewModel {
                 }
             }
             state.setValue(next);
+            if (refreshPending) {
+                refreshPending = false;
+                refresh(pendingPet);
+            }
         });
     }
 
@@ -269,12 +313,12 @@ public class CareScheduleViewModel extends AndroidViewModel {
             CareScheduleRepository.DatabaseException failure =
                     (CareScheduleRepository.DatabaseException) error;
             if ("P0001".equals(failure.code)) {
-                return "목표 횟수가 이미 채워졌어요. 새로고침해서 최신 기록을 확인해 주세요.";
+                return "목표 횟수가 이미 채워졌어요. 케어 탭에 다시 들어와 최신 기록을 확인해 주세요.";
             }
             return "요청에 실패했어요. HTTP " + failure.status + " / " + failure.code
                     + " · 입력값 또는 접근 권한을 확인해 주세요.";
         }
-        return "연결 또는 저장 확인에 실패했어요. 같은 폼에서 다시 시도하거나 새로고침해 주세요.";
+        return "연결 또는 저장 확인에 실패했어요. 같은 화면에서 다시 시도해 주세요.";
     }
 
     @Override
