@@ -332,6 +332,7 @@ public class DiaryCalendarFragment extends Fragment {
         if (filter != null) defaults.add(filter);
         Bundle args = new Bundle();
         args.putString(DiaryEditorFragment.ARG_DATE, date.toString());
+        args.putString(DiaryEditorFragment.ARG_WALK_PET_ID, filter);
         args.putStringArrayList(DiaryEditorFragment.ARG_PET_IDS, ids);
         args.putStringArrayList(DiaryEditorFragment.ARG_PET_NAMES, names);
         args.putStringArrayList(DiaryEditorFragment.ARG_DEFAULT_TAG_IDS, defaults);

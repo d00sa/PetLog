@@ -27,6 +27,10 @@ public interface DiaryRepository {
     /** 그날의 일기 전체(본문, 사진 목록, 태그). 일기는 하루 한 편이다. 없으면 diaryId 가 null 인 DiaryDetail. */
     void loadDetail(LocalDate date, Callback<DiaryDetail> callback);
 
+    default void loadDetail(LocalDate date, String walkPetId, Callback<DiaryDetail> callback) {
+        loadDetail(date, callback);
+    }
+
     /**
      * 일기 저장(새로 쓰기/고치기). 사진은 draft 의 칸 순서대로 최대 3장, 반려견 태그는 0개 ~ 내 반려견 수.
      * 그날 이미 다른 일기가 있으면 실패한다 (하루 한 편).

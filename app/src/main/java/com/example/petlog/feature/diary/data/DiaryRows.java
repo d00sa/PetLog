@@ -41,11 +41,16 @@ public final class DiaryRows {
     /** walks: id, pet_id, started_at, ended_at, elapsed_ms, distance_m, route, notes, created_at */
     public static final class WalkRow {
         public String id;
+        @SerializedName("walk_pets") public List<WalkParticipant> participants;
         @SerializedName("pet_id") public String petId;
         @SerializedName("started_at") public String startedAt; // ISO-8601 timestamptz
         @SerializedName("ended_at") public String endedAt;
         @SerializedName("elapsed_ms") public Long elapsedMs;   // 실제 측정 시간 (옛 기록은 null)
         @SerializedName("distance_m") public Double distanceM; // 미터
+    }
+
+    public static final class WalkParticipant {
+        @SerializedName("pet_id") public String petId;
     }
 
     /** care_records 가 가리키는 루틴(care_routines)의 이름/분류. */

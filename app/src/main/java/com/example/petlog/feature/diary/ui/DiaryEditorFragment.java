@@ -45,6 +45,7 @@ public class DiaryEditorFragment extends Fragment {
     public static final String RESULT_KEY = "diary_changed";
     public static final String RESULT_DATE = "date";
     public static final String ARG_DATE = "date";
+    public static final String ARG_WALK_PET_ID = "walk_pet_id";
     /** 태그로 고를 수 있는 반려견들 (id/이름은 같은 순서, 색은 순서대로 정해진다). */
     public static final String ARG_PET_IDS = "pet_ids";
     public static final String ARG_PET_NAMES = "pet_names";
@@ -94,7 +95,7 @@ public class DiaryEditorFragment extends Fragment {
         viewModel = new ViewModelProvider(this).get(DiaryEditorViewModel.class);
         Set<String> defaultTags = new LinkedHashSet<>();
         if (defaults != null) defaultTags.addAll(defaults);
-        viewModel.start(pets, date, defaultTags);
+        viewModel.start(pets, date, defaultTags, args.getString(ARG_WALK_PET_ID));
         // 화면이 다시 활성화되면 그동안 저장되거나 삭제된 산책 기록을 반영한다.
         WalkRepository.getInstance().getChangedWalkId().observe(
                 getViewLifecycleOwner(), id -> viewModel.refreshWalkSummary());

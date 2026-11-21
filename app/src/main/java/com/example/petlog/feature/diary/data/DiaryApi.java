@@ -44,12 +44,14 @@ public interface DiaryApi {
                                              @Query("id") String id);
 
     /** 산책. elapsed_ms 컬럼이 없는 DB 에서는 walksLegacy 를 쓴다. */
-    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,elapsed_ms,distance_m&order=started_at.asc")
-    Call<List<DiaryRows.WalkRow>> walks(@Query("pet_id") String pet,
+    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,elapsed_ms,distance_m,"
+            + "walk_pets!walk_pets_walk_id_fkey(pet_id)&order=started_at.asc")
+    Call<List<DiaryRows.WalkRow>> walks(@Query("owner_id") String owner,
                                         @Query("started_at") List<String> range);
 
-    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,distance_m&order=started_at.asc")
-    Call<List<DiaryRows.WalkRow>> walksLegacy(@Query("pet_id") String pet,
+    @GET("rest/v1/walks?select=id,pet_id,started_at,ended_at,distance_m,"
+            + "walk_pets!walk_pets_walk_id_fkey(pet_id)&order=started_at.asc")
+    Call<List<DiaryRows.WalkRow>> walksLegacy(@Query("owner_id") String owner,
                                               @Query("started_at") List<String> range);
 
     /** 케어 루틴 수행 기록. 루틴을 통해 반려견을 걸러낸다(!inner). */
