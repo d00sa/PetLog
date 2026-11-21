@@ -89,11 +89,78 @@
                 app:cardElevation="2dp"
                 app:strokeWidth="0dp">
 
-                <androidx.fragment.app.FragmentContainerView
-                    android:id="@+id/walk_map_fragment"
-                    android:name="com.naver.maps.map.MapFragment"
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="match_parent">
+
+                    <androidx.fragment.app.FragmentContainerView
+                        android:id="@+id/walk_map_fragment"
+                        android:name="com.naver.maps.map.MapFragment"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="top"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/walk_location_panel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_margin="12dp"
+                            android:visibility="gone"
+                            app:cardBackgroundColor="#FFFFFF"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="2dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="16dp"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="8dp">
+
+                                <TextView
+                                    android:id="@+id/walk_current_location_text"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="@string/walk_current_location_pending"
+                                    android:textColor="#382F2D"
+                                    android:textSize="14sp" />
+
+                                <TextView
+                                    android:id="@+id/walk_current_location_detail"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:text="@string/walk_current_location_detail_pending"
+                                    android:textColor="#5C524F" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <FrameLayout
+                            android:id="@+id/walk_location_handle"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_gravity="center_horizontal"
+                            android:contentDescription="@string/walk_location_expand"
+                            android:focusable="true">
+
+                            <View
+                                android:layout_width="32dp"
+                                android:layout_height="4dp"
+                                android:layout_gravity="top|center_horizontal"
+                                android:layout_marginTop="4dp"
+                                android:background="#8A7D79"
+                                android:importantForAccessibility="no" />
+                        </FrameLayout>
+                    </LinearLayout>
+                </FrameLayout>
             </com.example.petlog.feature.walk.ui.WalkMapCardView>
 
             <com.google.android.material.card.MaterialCardView
@@ -248,20 +315,63 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- 저장된 산책 기록 목록의 제목 -->
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="@string/walk_saved_records_title"
-                android:textColor="#382F2D"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/walk_saved_records_title"
+                    android:textColor="#382F2D"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/walk_records_toggle"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:padding="0dp"
+                    android:text="+"
+                    android:textSize="22sp"
+                    android:contentDescription="@string/walk_records_expand" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:id="@+id/walk_records_filters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/walk_records_filter_group"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleLine="true"
+                    app:singleSelection="true" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/walk_records_loading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/walk_records_loading"
+                android:visibility="gone" />
 
             <!-- The parent scrolls the map, statistics, and the bounded record list together. -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/walk_records_list"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:visibility="gone"
                 android:layout_marginBottom="12dp"
                 android:nestedScrollingEnabled="false"
                 android:clipToPadding="false"

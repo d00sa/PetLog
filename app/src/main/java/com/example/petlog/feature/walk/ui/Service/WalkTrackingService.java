@@ -31,6 +31,7 @@ import android.os.SystemClock;
 import androidx.core.app.NotificationCompat;
 
 public class WalkTrackingService extends Service {
+    public static final String EXTRA_PET_IDS = "com.example.petlog.walk.PET_IDS";
     private static final String CHANNEL_ID = "walk_tracking";
     //해당 Service의 알림을 구분하는 번호
     private static final int NOTIFICATION_ID = 1001;
@@ -153,13 +154,21 @@ public class WalkTrackingService extends Service {
             // 이미 위치 수집을 시작했다면 기존 경로를 유지
             if (_trackingStarted)
                 return START_NOT_STICKY;
+
+            java.util.ArrayList<String> petIds =
+                    intent == null ? null : intent.getStringArrayListExtra(EXTRA_PET_IDS);
+            if (petIds == null || petIds.isEmpty()
+                    || petIds.stream().anyMatch(id -> id == null || id.trim().isEmpty())) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             //새 산책이므로 이전 경로를 삭제
             WalkRepository.getInstance().clearRoute();
 
             // 새 산책의 첫 위치를 이전 산책 위치와 비교X
             _lastAcceptedLocation = null;
             // 새 산책의 실제 시작 시각과 경과 시간 계산 기준을 기록
-            WalkRepository.getInstance().startTimeRecording();
+            WalkRepository.getInstance().startTimeRecording(petIds);
             //이번 Service에서 초기화와 수집 요청을 시작했음을 기억
             _trackingStarted = true;
 

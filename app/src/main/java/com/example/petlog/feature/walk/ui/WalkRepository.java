@@ -12,7 +12,9 @@ import android.os.SystemClock;
 import com.naver.maps.geometry.LatLng;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.time.Instant;
 
 import java.util.ArrayList;
@@ -32,7 +34,6 @@ public class WalkRepository {
     public enum SaveState {
         IDLE,     // 아직 저장 요청을 하지 않은 상태
         SAVING,   // 저장 결과를 기다리는 상태
-        CHOOSE_PET,
         SUCCESS,  // DB 저장이 성공한 상태
         ERROR     // 저장에 실패해 재시도가 필요한 상태
     }
@@ -59,8 +60,11 @@ public class WalkRepository {
     // 저장 상태가 바뀌면 ViewModel을 통해 화면에 알림
     private final MutableLiveData<SaveState> _saveState = new MutableLiveData<>(SaveState.IDLE);
 
-    private List<PetChoice> savePetChoices = Collections.emptyList();
-    private Consumer<String> pendingPetSelection;
+    private List<String> activePetIds = Collections.emptyList();
+
+    public List<String> getActivePetIds() {
+        return activePetIds;
+    }
 
     static final class PetChoice {
         final String id;
@@ -154,7 +158,9 @@ public class WalkRepository {
     }
 
     // 새 산책의 시간 측정 기준을 기록
-    public void startTimeRecording() {
+    public void startTimeRecording(List<String> petIds) {
+        // 선택창의 변경과 무관하게 현재 산책 참여 목록을 유지한다.
+        activePetIds = Collections.unmodifiableList(new ArrayList<>(petIds));
         // 새 산책이므로 이전 결과를 초기화
         _finalElapsedMillis = 0L;
 
@@ -193,6 +199,8 @@ public class WalkRepository {
         long endedAtMillis = System.currentTimeMillis();
         _finalElapsedMillis = getElapsedMillis();
         _timeRecording = false;
+        List<String> completedPetIds = activePetIds;
+        activePetIds = Collections.emptyList();
 
         // 정상 종료나 서비스 오류로 측정이 끝나면 화면 상태도 함께 변경
         _walking.setValue(false);
@@ -203,7 +211,8 @@ public class WalkRepository {
                 endedAtMillis,
                 _finalElapsedMillis,
                 _distanceMeters.getValue(),
-                _route.getValue()
+                _route.getValue(),
+                completedPetIds
         );
 
         // 새 기록에는 이전 기록의 성공·실패 상태를 적용X
@@ -214,98 +223,43 @@ public class WalkRepository {
 
     // 저장하지 않을 임시 완료 기록을 비움
     public void discardCompletedRecord() {
-        if (_saveState.getValue() == SaveState.CHOOSE_PET) cancelPetSelection();
         _completedRecord.setValue(null);
-    }
-
-    List<PetChoice> savePetChoices() {
-        return savePetChoices;
-    }
-
-    void selectPetForSave(int position) {
-        if (_saveState.getValue() != SaveState.CHOOSE_PET || pendingPetSelection == null
-                || position < 0 || position >= savePetChoices.size()) return;
-        String petId = savePetChoices.get(position).id;
-        Consumer<String> selection = pendingPetSelection;
-        clearPetSelection();
-        _saveState.setValue(SaveState.SAVING);
-        selection.accept(petId);
-    }
-
-    void cancelPetSelection() {
-        if (_saveState.getValue() != SaveState.CHOOSE_PET) return;
-        clearPetSelection();
-        _saveState.setValue(SaveState.IDLE);
-    }
-
-    private void clearPetSelection() {
-        pendingPetSelection = null;
-        savePetChoices = Collections.emptyList();
     }
 
     // 현재 임시 완료 기록의 저장을 요청
     public void saveCompletedRecord(Context context) {
-        // 저장 중이라면 중복 요청을 막음
-        if (_saveState.getValue() == SaveState.SAVING || _saveState.getValue() == SaveState.CHOOSE_PET) return;
-
-        // 저장할 기록이 있는지 확인
+        if (_saveState.getValue() == SaveState.SAVING) return;
         WalkRecord record = _completedRecord.getValue();
-
-        if (record == null) {
+        if (record == null || record.getPetIds().isEmpty()) {
             _saveState.setValue(SaveState.ERROR);
             return;
         }
 
-        // 저장 처리 시작을 화면에 알림
         _saveState.setValue(SaveState.SAVING);
-
         try {
-            // 기존 로그인 세션을 사용하는 산책 API를 만듬
-            WalkApi api = createWalkApi(context);
+            createWalkApi(context).saveWalkWithPets(createWalkBody(record))
+                    .enqueue(new Callback<JsonPrimitive>() {
+                        @Override
+                        public void onResponse(Call<JsonPrimitive> call, Response<JsonPrimitive> response) {
+                            JsonPrimitive id = response.body();
+                            // 저장 응답의 ID가 완료 기록과 일치할 때만 성공으로 처리한다.
+                            if (response.isSuccessful() && id != null && id.isString()
+                                    && record.getId().equalsIgnoreCase(id.getAsString())) {
+                                changedWalkId.setValue(record.getId());
+                                _saveState.setValue(SaveState.SUCCESS);
+                                return;
+                            }
+                            if (response.errorBody() != null) response.errorBody().close();
+                            Log.w("WalkSave", "산책 저장 확인 실패. HTTP: " + response.code());
+                            _saveState.setValue(SaveState.ERROR);
+                        }
 
-            // 저장할 완료 기록을 JSON 데이터로 변환
-            JsonObject body = createWalkBody(record);
-
-            // 로그인 토큰을 이용해 사용자 정보를 비동기로 조회합니다.
-            api.getCurrentUser().enqueue(new Callback<JsonObject>() {
-                @Override
-                public void onResponse(
-                        Call<JsonObject> call, Response<JsonObject> response) {
-
-                    JsonObject user = response.body();
-
-                    // 서버가 요청을 거절했거나 사용자 ID가 없으면 중단
-                    if (!response.isSuccessful()
-                            || user == null
-                            || !user.has("id")
-                            || user.get("id").isJsonNull()) {
-
-                        Log.w("WalkSave", "사용자 조회 실패. HTTP: " + response.code());
-                        _saveState.setValue(SaveState.ERROR);
-                        return;
-                    }
-
-                    // 다음 단계에서 pets.owner_id 조회 조건으로 사용할 값
-                    String ownerId = user.get("id").getAsString();
-
-                    // 사용자 정보나 토큰 원문은 로그에 출력하지 X
-                    Log.d("WalkSave", "로그인 사용자 조회 성공");
-
-                    // 같은 인증 API로 이 사용자가 소유한 반려견을 조회
-                    // 조회 결과의 반려견 ID를 넣을 JSON도 함께 전달
-                    loadPets(api, ownerId, body);
-                }
-
-                @Override
-                public void onFailure(Call<JsonObject> call, Throwable error) {
-                    // 통신 실패나 인증 토큰 준비 실패 시 임시 기록을 유지
-                    Log.w("WalkSave", "사용자 조회 중 통신 또는 인증 오류");
-                    _saveState.setValue(SaveState.ERROR);
-                }
-            });
-
+                        @Override
+                        public void onFailure(Call<JsonPrimitive> call, Throwable error) {
+                            _saveState.setValue(SaveState.ERROR);
+                        }
+                    });
         } catch (IllegalStateException error) {
-            // Supabase 설정 누락 등으로 API 생성에 실패해도 기록은 유지
             _saveState.setValue(SaveState.ERROR);
         }
     }
@@ -313,15 +267,18 @@ public class WalkRepository {
     // 전달받은 반려견 ID로 저장된 산책 기록을 조회
     // Fragment에서 직접 통신하지 않고 Repository에서 처리
     public void loadSavedRecords(Context context, String petId) {
+        long requestVersion = ++walkListRequestVersion;
         if (petId == null || petId.trim().isEmpty()) {
             _savedRecords.setValue(null);
             _recordsError.setValue("반려동물을 먼저 선택해주세요.");
             return;
         }
-        loadRecords(context, "eq." + petId);
+        loadRecords(context, "eq." + petId, requestVersion);
     }
 
-    private void loadRecords(Context context, String petFilter) {
+    private long walkListRequestVersion;
+
+    private void loadRecords(Context context, String petFilter, long requestVersion) {
         _savedRecords.setValue(null);
         _recordsError.setValue(null);
 
@@ -329,54 +286,109 @@ public class WalkRepository {
             // 저장할 때와 동일한 인증 API 생성 코드를 재사용
             WalkApi api = createWalkApi(context);
 
-            // enqueue()를 호출하면 비동기로 서버에 조회 요청을 보냄
-            api.getWalks(petFilter).enqueue(
-                    new Callback<List<JsonObject>>() {
-                        @Override
-                        public void onResponse(
-                                Call<List<JsonObject>> call,
-                                Response<List<JsonObject>> response) {
-
-                            List<JsonObject> records = response.body();
-
-                            // HTTP 오류나 응답 누락은 빈 목록과 구분해서 처리
-                            if (!response.isSuccessful() || records == null) {
-                                if (response.errorBody() != null) {
-                                    response.errorBody().close();
-                                }
-
-                                Log.w("WalkLoad", "산책 기록 조회 실패. HTTP: " + response.code());
-
-                                _recordsError.setValue("산책 기록을 불러오지 못했습니다.");
-                                return;
-                            }
-
-                            // 정상 응답은 목록이 비어 있어도 조회 성공
-                            // LiveData를 관찰하는 화면에 결과를 전달
-                            _savedRecords.setValue(records);
-
-                            Log.d("WalkLoad", "조회된 산책 기록 수: " + records.size());
-                        }
-
-                        @Override
-                        public void onFailure(
-                                Call<List<JsonObject>> call,
-                                Throwable error) {
-
-                            // 네트워크 또는 인증 처리 실패를 화면에 전달
-                            Log.w("WalkLoad", "산책 기록 조회 중 통신 또는 인증 오류");
-
-                            _recordsError.setValue("연결 상태와 로그인을 확인해주세요.");
-                        }
-                    });
+            loadWalkList(api.getWalks(petFilter), requestVersion);
         } catch (IllegalStateException error) {
             // API 설정 누락 등으로 요청을 준비하지 못한 경우
             _recordsError.setValue("서버 연결 설정을 확인해주세요.");
         }
     }
 
+    private void loadWalkList(Call<List<JsonObject>> request, long requestVersion) {
+        // enqueue()를 호출하면 비동기로 서버에 조회 요청을 보냄
+        request.enqueue(
+                new Callback<List<JsonObject>>() {
+                    @Override
+                    public void onResponse(
+                            Call<List<JsonObject>> call,
+                            Response<List<JsonObject>> response) {
+
+                        if (requestVersion != walkListRequestVersion) {
+                            if (response.errorBody() != null) response.errorBody().close();
+                            return;
+                        }
+                        List<JsonObject> records = response.body();
+
+                        // HTTP 오류나 응답 누락은 빈 목록과 구분해서 처리
+                        if (!response.isSuccessful() || records == null) {
+                            if (response.errorBody() != null) {
+                                response.errorBody().close();
+                            }
+
+                            Log.w("WalkLoad", "산책 기록 조회 실패. HTTP: " + response.code());
+
+                            _recordsError.setValue("산책 기록을 불러오지 못했습니다.");
+                            return;
+                        }
+
+                        // 정상 응답은 목록이 비어 있어도 조회 성공
+                        // LiveData를 관찰하는 화면에 결과를 전달
+                        _savedRecords.setValue(records);
+
+                        Log.d("WalkLoad", "조회된 산책 기록 수: " + records.size());
+                    }
+
+                    @Override
+                    public void onFailure(
+                            Call<List<JsonObject>> call,
+                            Throwable error) {
+
+                        if (requestVersion != walkListRequestVersion) return;
+                        // 네트워크 또는 인증 처리 실패를 화면에 전달
+                        Log.w("WalkLoad", "산책 기록 조회 중 통신 또는 인증 오류");
+
+                        _recordsError.setValue("연결 상태와 로그인을 확인해주세요.");
+                    }
+                });
+    }
+
     // 로그인 사용자의 반려견을 찾아 산책 기록 조회를 시작
+    void loadWalkPetChoices(Context context, java.util.function.Consumer<List<PetChoice>> result,
+                            Runnable failure) {
+        try {
+            WalkApi api = createWalkApi(context);
+            api.getCurrentUser().enqueue(new Callback<JsonObject>() {
+                @Override
+                public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                    JsonObject user = response.body();
+                    if (!response.isSuccessful() || user == null || !user.has("id")
+                            || !user.get("id").isJsonPrimitive()) {
+                        if (response.errorBody() != null) response.errorBody().close();
+                        failure.run();
+                        return;
+                    }
+                    // 현재 로그인 사용자가 소유한 반려견만 선택창에 표시한다.
+                    api.getPets("eq." + user.get("id").getAsString())
+                            .enqueue(new Callback<List<JsonObject>>() {
+                                @Override
+                                public void onResponse(Call<List<JsonObject>> call,
+                                                       Response<List<JsonObject>> response) {
+                                    if (!response.isSuccessful() || response.body() == null) {
+                                        if (response.errorBody() != null) response.errorBody().close();
+                                        failure.run();
+                                        return;
+                                    }
+                                    result.accept(petChoices(response.body()));
+                                }
+
+                                @Override
+                                public void onFailure(Call<List<JsonObject>> call, Throwable error) {
+                                    failure.run();
+                                }
+                            });
+                }
+
+                @Override
+                public void onFailure(Call<JsonObject> call, Throwable error) {
+                    failure.run();
+                }
+            });
+        } catch (IllegalStateException error) {
+            failure.run();
+        }
+    }
+
     public void loadMySavedRecords(Context context) {
+        long requestVersion = ++walkListRequestVersion;
         // 비동기 콜백에서는 화면 Context 대신 앱 Context를 사용
         Context appContext = context.getApplicationContext();
 
@@ -394,6 +406,10 @@ public class WalkRepository {
 
                     JsonObject user = response.body();
 
+                    if (requestVersion != walkListRequestVersion) {
+                        if (response.errorBody() != null) response.errorBody().close();
+                        return;
+                    }
                     // 정상 응답이고 사용자 ID가 있는지 확인
                     if (!response.isSuccessful()
                             || user == null
@@ -411,12 +427,12 @@ public class WalkRepository {
                     // 사용자 ID를 pets.owner_id 조회 조건으로 사용
                     String ownerId = user.get("id").getAsString();
 
-                    // 아래에서 추가할 메서드로 반려견 조회를 이어감
-                    loadMyPetRecords(appContext, api, ownerId);
+                    loadWalkList(api.getWalksByOwner("eq." + ownerId), requestVersion);
                 }
 
                 @Override
                 public void onFailure(Call<JsonObject> call, Throwable error) {
+                    if (requestVersion != walkListRequestVersion) return;
                     _recordsError.setValue(
                             "연결 상태와 로그인을 확인해주세요.");
                 }
@@ -492,6 +508,32 @@ public class WalkRepository {
             _recordsError.setValue("서버 연결 설정을 확인해 주세요.");
             onFailed.run();
         }
+    }
+
+    List<String> getRecordPetNames(JsonObject detail) {
+        List<String> names = new ArrayList<>();
+        if (detail == null) return names;
+
+        JsonElement links = detail.get("walk_pets");
+        if (links == null || !links.isJsonArray()) return names;
+
+        for (JsonElement participant : links.getAsJsonArray()) {
+            if (!participant.isJsonObject()) continue;
+            String name = readPetName(participant.getAsJsonObject().get("pet"));
+            if (name != null) names.add(name);
+        }
+        return names;
+    }
+
+    private String readPetName(JsonElement pet) {
+        if (pet == null || !pet.isJsonObject()) return null;
+
+        JsonElement name = pet.getAsJsonObject().get("name");
+        if (name == null || !name.isJsonPrimitive()
+                || !name.getAsJsonPrimitive().isString()) return null;
+
+        String text = name.getAsString().trim();
+        return text.isEmpty() ? null : text;
     }
 
     // 선택한 산책 기록 ID로 경로를 조회
@@ -584,26 +626,28 @@ public class WalkRepository {
         JsonObject body = new JsonObject();
 
         // DB 기본값 유무에 의존하지 않고 기록 ID를 전달
-        body.addProperty("id", record.getId());
-
-        // DB 행의 생성 시각입니다. 산책 시작 시각과는 다른 값
-        body.addProperty("created_at", Instant.now().toString());
+        body.addProperty("p_walk_id", record.getId());
+        JsonArray petIds = new JsonArray();
+        for (String petId : record.getPetIds()) {
+            petIds.add(petId);
+        }
+        body.add("p_pet_ids", petIds);
 
         // 밀리초로 기록한 시작 시각을 UTC 날짜·시간 문자열로 변환
-        body.addProperty("started_at",
+        body.addProperty("p_started_at",
                 Instant.ofEpochMilli(record.getStartedAtMillis()).toString()
         );
 
         // 종료 시각도 같은 형식으로 변환
-        body.addProperty("ended_at",
+        body.addProperty("p_ended_at",
                 Instant.ofEpochMilli(record.getEndedAtMillis()).toString()
         );
 
         // 산책 종료 시 확정한 실제 경과 시간을 밀리초 단위로 저장
-        body.addProperty("elapsed_ms", record.getElapsedMillis());
+        body.addProperty("p_elapsed_ms", record.getElapsedMillis());
 
         // 산책 종료 시 확정한 이동 거리를 미터 단위로 DB에 저장
-        body.addProperty("distance_m", record.getDistanceMeters());
+        body.addProperty("p_distance_m", record.getDistanceMeters());
 
         // 이동 순서대로 좌표를 담을 JSON 배열
         JsonArray routeArray = new JsonArray();
@@ -620,143 +664,9 @@ public class WalkRepository {
         }
 
         // 문자열이 아닌 JSON 배열 자체를 route에 넣기
-        body.add("route", routeArray);
+        body.add("p_route", routeArray);
 
-        Log.d("body",body.toString());
         return body;
-    }
-
-    // 로그인 사용자의 ID로 반려견 목록을 조회
-    private void loadPets(WalkApi api, String ownerId, JsonObject body) {
-
-        // eq.는 '같다'라는 Supabase 조회 조건
-        // 즉, pets.owner_id가 ownerId와 같은 행만 요청
-        api.getPets("eq." + ownerId).enqueue(
-                new Callback<List<JsonObject>>() {
-
-                    @Override
-                    public void onResponse(
-                            Call<List<JsonObject>> call,
-                            Response<List<JsonObject>> response) {
-
-                        List<JsonObject> pets = response.body();
-
-                        // HTTP 오류와 응답 본문 누락을 확인
-                        if (!response.isSuccessful() || pets == null) {
-                            Log.w("WalkSave",
-                                    "반려견 조회 실패. HTTP: " + response.code());
-                            _saveState.setValue(SaveState.ERROR);
-                            return;
-                        }
-
-                        List<PetChoice> choices = petChoices(pets);
-                        if (choices.isEmpty()) {
-                            _saveState.setValue(SaveState.ERROR);
-                            return;
-                        }
-                        Consumer<String> save = petId -> {
-                            body.addProperty("pet_id", petId);
-                            insertWalk(api, body);
-                        };
-                        if (choices.size() == 1) {
-                            save.accept(choices.get(0).id);
-                        } else {
-                            savePetChoices = choices;
-                            // 선택이 끝나면 이미 만든 기록 본문에 반려동물 ID를 붙여 이어서 저장합니다.
-                            pendingPetSelection = save;
-                            _saveState.setValue(SaveState.CHOOSE_PET);
-                        }
-                    }
-
-                    @Override
-                    public void onFailure(
-                            Call<List<JsonObject>> call,
-                            Throwable error) {
-
-                        Log.w("WalkSave", "반려견 조회 중 통신 또는 인증 오류");
-                        _saveState.setValue(SaveState.ERROR);
-                    }
-                });
-        }
-
-    // 구성된 JSON을 Supabase walks 테이블에 저장
-    private void insertWalk(WalkApi api, JsonObject body) {
-        api.createWalk(body).enqueue(new Callback<Void>() {
-
-            @Override
-            public void onResponse(
-                    Call<Void> call,
-                    Response<Void> response) {
-
-                if (response.isSuccessful()) {
-                    // 서버가 저장 성공을 응답했을 때만 SUCCESS로 변경
-                    // 기존 Fragment 관찰 코드가 창을 닫고 임시 기록을 비웁
-                    Log.d("WalkSave", "산책 기록 저장 성공");
-                    changedWalkId.setValue(body.get("id").getAsString());
-                    _saveState.setValue(SaveState.SUCCESS);
-                } else {
-                    // RLS·필수 컬럼·중복 ID 등의 오류는 실패로 처리
-                    // 임시 기록은 유지하여 확인 또는 재시도할 수 있게 함
-                    Log.w("WalkSave",
-                            "산책 저장 실패. HTTP: " + response.code());
-
-                    // 사용하지 않는 오류 응답 본문을 닫음
-                    if (response.errorBody() != null) {
-                        response.errorBody().close();
-                    }
-
-                    _saveState.setValue(SaveState.ERROR);
-                }
-            }
-
-            @Override
-            public void onFailure(Call<Void> call, Throwable error) {
-                // 통신·인증 오류에서는 성공 여부를 확정할 수 없음
-                // 기록을 지우지 않고 실패 상태로 알림
-                Log.w("WalkSave", "산책 저장 중 통신 또는 인증 오류");
-                _saveState.setValue(SaveState.ERROR);
-            }
-        });
-    }
-
-    // 로그인 사용자가 소유한 반려견을 조회
-    private void loadMyPetRecords(Context appContext, WalkApi api, String ownerId) {
-        api.getPets("eq." + ownerId).enqueue(
-                new Callback<List<JsonObject>>() {
-                    @Override
-                    public void onResponse(
-                            Call<List<JsonObject>> call,
-                            Response<List<JsonObject>> response) {
-
-                        List<JsonObject> pets = response.body();
-
-                        if (!response.isSuccessful() || pets == null) {
-                            if (response.errorBody() != null) {
-                                response.errorBody().close();
-                            }
-
-                            _recordsError.setValue("반려견 정보를 불러오지 못했습니다.");
-                            return;
-                        }
-
-                        List<PetChoice> choices = petChoices(pets);
-                        if (choices.isEmpty()) {
-                            _savedRecords.setValue(Collections.emptyList());
-                            return;
-                        }
-                        List<String> ids = new ArrayList<>();
-                        for (PetChoice choice : choices) ids.add(choice.id);
-                        loadRecords(appContext, "in.(" + String.join(",", ids) + ")");
-                    }
-
-                    @Override
-                    public void onFailure(
-                            Call<List<JsonObject>> call,
-                            Throwable error) {
-
-                        _recordsError.setValue("반려견 조회 중 연결 또는 인증 오류가 발생했습니다.");
-                    }
-                });
     }
 
     private static List<PetChoice> petChoices(List<JsonObject> pets) {

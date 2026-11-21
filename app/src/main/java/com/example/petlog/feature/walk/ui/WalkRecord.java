@@ -22,6 +22,7 @@ public class WalkRecord {
 
     // 산책 중 수집한 좌표 목록
     private final List<LatLng> _route;
+    private final List<String> _petIds;
 
     // 기록을 만들 때 한 번만 생성
     // 저장을 재시도해도 같은 ID를 사용해 중복 행 생성을 막음
@@ -32,7 +33,8 @@ public class WalkRecord {
             long endedAtMillis,
             long elapsedMillis,
             double distanceMeters,
-            List<LatLng> route) {
+            List<LatLng> route,
+            List<String> petIds) {
 
         _startedAtMillis = startedAtMillis;
         _endedAtMillis = endedAtMillis;
@@ -42,6 +44,8 @@ public class WalkRecord {
         // 다음 산책에서 원본 목록이 바뀌어도 이 기록은 유지
         // 외부에서 기록의 좌표를 추가·삭제하지 못하도록 함
         _route = List.copyOf(route);
+        // 다음 산책의 선택이 바뀌어도 이 기록의 참여 반려견은 유지한다.
+        _petIds = Collections.unmodifiableList(new ArrayList<>(petIds));
     }
 
     //getter
@@ -55,6 +59,8 @@ public class WalkRecord {
     public double getDistanceMeters() {return _distanceMeters;}
 
     public List<LatLng> getRoute() {return _route;}
+
+    public List<String> getPetIds() {return _petIds;}
 
     public String getId() {return _id;}
 }
