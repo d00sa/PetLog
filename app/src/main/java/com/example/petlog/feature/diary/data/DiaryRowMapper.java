@@ -147,17 +147,20 @@ public final class DiaryRowMapper {
 
     /**
      * 여러 반려견의 산책/케어 행을 반려견별로 나눠 각각 날짜별 기록으로 만든다 (반려견 id → 날짜별 기록).
-     * 각 행의 pet_id 로 나누며, 내 반려견 목록에 없는 pet_id 의 행은 무시한다.
+     * 산책은 참여 관계로, 케어는 반려견 ID로 나눈다.
      * 일기는 반려견 소속이 아니라 태그를 가지므로 여기서 다루지 않는다 (toDiaries 참고).
      */
     public static Map<String, Map<LocalDate, DayRecord>> toRecordsByPet(
             List<PetInfo> pets, List<WalkRow> walks, List<CareRecordRow> careRecords,
             List<ScheduleRow> schedules, ZoneId zone) {
         Map<String, Map<LocalDate, DayRecord>> out = new HashMap<>();
+        List<WalkRow> unique = uniqueWalks(walks);
         for (PetInfo pet : pets) {
             String id = pet.getId();
             List<WalkRow> w = new ArrayList<>();
-            if (walks != null) for (WalkRow r : walks) if (r != null && id.equals(r.petId)) w.add(r);
+            for (WalkRow r : unique) {
+                if (participated(r, id)) w.add(r);
+            }
             List<CareRecordRow> c = new ArrayList<>();
             if (careRecords != null) {
                 for (CareRecordRow r : careRecords) {
@@ -169,6 +172,32 @@ public final class DiaryRowMapper {
             out.put(id, build(pet, null, w, c, s, null, zone));
         }
         return out;
+    }
+
+    static Map<LocalDate, DayRecord> toCalendarWalkTotals(List<WalkRow> walks, ZoneId zone) {
+        return toWalkTotals(walks, null, zone);
+    }
+
+    static Map<LocalDate, DayRecord> toWalkTotals(List<WalkRow> walks, String petId, ZoneId zone) {
+        List<WalkRow> unique = uniqueWalks(walks);
+        if (petId != null) unique.removeIf(walk -> !participated(walk, petId));
+        return build(null, null, unique, null, null, null, zone);
+    }
+
+    private static boolean participated(WalkRow walk, String petId) {
+        return walk.participants != null && walk.participants.stream()
+                .anyMatch(p -> p != null && petId.equals(p.petId));
+    }
+
+    private static List<WalkRow> uniqueWalks(List<WalkRow> walks) {
+        List<WalkRow> unique = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (walks != null) {
+            for (WalkRow walk : walks) {
+                if (walk != null && (walk.id == null || seen.add(walk.id))) unique.add(walk);
+            }
+        }
+        return unique;
     }
 
     /**

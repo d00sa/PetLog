@@ -10,5 +10,24 @@
     <string name="walk_calories_label">소모 칼로리 · kcal</string>
     <string name="walk_steps_label">걸음 수 · 보</string>
     <string name="walk_battery_placeholder">배터리 —</string>
+    <string name="walk_battery_percentage">배터리 %1$d%%</string>
     <string name="walk_metric_placeholder">—</string>
+    <string name="walk_current_location_pending">현재 위치 · 확인 중</string>
+    <string name="walk_current_location_detail_pending">상세 주소 확인 중</string>
+    <string name="walk_location_expand">현재 위치 펼치기</string>
+    <string name="walk_location_collapse">현재 위치 접기</string>
+    <string name="walk_records_expand">최근 산책 기록 펼치기</string>
+    <string name="walk_records_collapse">최근 산책 기록 접기</string>
+    <string name="walk_pet_selection_title">함께 산책할 반려견</string>
+    <string name="walk_pet_selection_loading">반려견을 불러오는 중이에요.</string>
+    <string name="walk_pet_selection_empty">등록된 반려견이 없어요.</string>
+    <string name="walk_pet_selection_error">반려견을 불러오지 못했어요.</string>
+    <string name="walk_summary_pets_title">함께 산책한 반려견</string>
+    <string name="walk_summary_pet_metrics_pending">추정 걸음 수 — · 소모 칼로리 —</string>
+    <string name="walk_summary_pet_count">함께 산책한 반려견 · %1$d마리</string>
+    <string name="walk_summary_distance">이동 거리 · %1$.2f km</string>
+    <string name="walk_record_pets_loading">함께 산책한 반려견 확인 중</string>
+    <string name="walk_record_pets_unavailable">표시할 반려견 정보가 없어요.</string>
+    <string name="walk_records_filter_all">전체</string>
+    <string name="walk_records_loading">산책 기록을 불러오는 중이에요.</string>
 </resources>

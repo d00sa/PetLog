@@ -90,6 +90,27 @@
             tools:text="1.25" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/walk_record_pets_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/walk_record_pets_loading"
+        android:layout_marginTop="12dp" />
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/walk_record_pet_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:tabMode="scrollable" />
+
+    <TextView
+        android:id="@+id/walk_record_pet_metrics"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/walk_summary_pet_metrics_pending"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

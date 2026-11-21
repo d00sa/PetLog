@@ -28,6 +28,13 @@
         android:textColor="#5C524F"
         android:textSize="14sp" />
 
+    <FrameLayout
+        android:id="@+id/walk_summary_map_container"
+        android:layout_width="match_parent"
+        android:layout_height="160dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone" />
+
     <!-- Fragment에서 최종 산책 시간을 넣을 영역 -->
     <TextView
         android:id="@+id/walk_summary_duration_text"
@@ -40,6 +47,39 @@
         android:textColor="#944A00"
         android:textSize="24sp"
         android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/walk_summary_distance_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:textColor="#5C524F" />
+
+    <TextView
+        android:id="@+id/walk_summary_pets_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:accessibilityHeading="true"
+        android:textColor="#382F2D"
+        android:textStyle="bold" />
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/walk_summary_pets_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:tabMode="scrollable" />
+
+    <TextView
+        android:id="@+id/walk_summary_pet_metrics"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/walk_summary_pet_metrics_pending"
+        android:textColor="#5C524F"
+        android:visibility="gone" />
 
     <!-- 저장 여부를 선택하는 버튼을 가로로 배치 -->
     <LinearLayout

@@ -76,6 +76,10 @@ public class DayRecord {
      * 일기는 반려견과 무관하게 하루 한 편이라 반려견별 기록이 아니라 따로 받는다.
      */
     public static DayRecord merge(LocalDate date, List<DayRecord> records, DayDiary diary) {
+        return merge(date, records, diary, null);
+    }
+
+    static DayRecord merge(LocalDate date, List<DayRecord> records, DayDiary diary, DayRecord walkTotal) {
         Builder b = new Builder(date);
         double km = 0;
         int minutes = 0;
@@ -93,6 +97,12 @@ public class DayRecord {
             }
             for (PetWalk w : r.walkStats) b.addWalkStat(w);
             b.addCare(r.careItems);
+        }
+        if (walkTotal != null) {
+            km = walkTotal.distanceKm;
+            minutes = walkTotal.walkMinutes;
+            count = walkTotal.walkCount;
+            start = walkTotal.walkStart;
         }
         b.walk(km, minutes, count, start).steps(steps).setDiary(diary);
         return b.build();

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 배터리 외곽선과 단자 공간 -->
+    <item android:right="4dp">
+        <shape android:shape="rectangle">
+            <size android:width="28dp" android:height="18dp" />
+            <corners android:radius="3dp" />
+            <stroke android:width="2dp" android:color="#5C524F" />
+        </shape>
+    </item>
+
+    <item
+        android:width="4dp"
+        android:height="8dp"
+        android:gravity="right|center_vertical">
+        <shape android:shape="rectangle">
+            <solid android:color="#5C524F" />
+        </shape>
+    </item>
+
+    <!-- Drawable level에 따라 잔량을 왼쪽부터 채운다. -->
+    <item
+        android:id="@+id/walk_battery_fill"
+        android:left="4dp"
+        android:top="4dp"
+        android:right="8dp"
+        android:bottom="4dp">
+        <clip android:clipOrientation="horizontal" android:gravity="left">
+            <shape android:shape="rectangle">
+                <solid android:color="#944A00" />
+            </shape>
+        </clip>
+    </item>
+
+</layer-list>

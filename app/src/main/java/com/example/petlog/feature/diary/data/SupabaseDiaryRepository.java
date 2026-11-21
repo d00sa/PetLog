@@ -94,9 +94,14 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
 
     @Override
     public void loadDetail(final LocalDate date, final Callback<DiaryDetail> callback) {
+        loadDetail(date, null, callback);
+    }
+
+    @Override
+    public void loadDetail(LocalDate date, String walkPetId, Callback<DiaryDetail> callback) {
         worker.execute(() -> {
             try {
-                callback.onSuccess(loadDetailBlocking(date));
+                callback.onSuccess(loadDetailBlocking(date, walkPetId));
             } catch (IOException | RuntimeException e) {
                 callback.onError(e);
             }
@@ -153,12 +158,6 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     private MonthData loadMonthBlocking(YearMonth month) throws IOException {
         // 반려견은 그 사이 추가/삭제될 수 있어 달을 불러올 때마다 다시 확인한다 (가벼운 조회 1건)
         List<PetRow> petRows = loadPets();
-        if (petRows.isEmpty()) {
-            knownPets = Collections.emptyList();
-            return new MonthData(Collections.<PetInfo>emptyList(),
-                    Collections.<String, Map<LocalDate, DayRecord>>emptyMap(),
-                    Collections.<LocalDate, DayDiary>emptyMap(), null);
-        }
         final List<PetInfo> pets = toPets(petRows);
         knownPets = pets;
         final String petFilter = petFilter(pets); // 내 모든 반려견
@@ -170,11 +169,12 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
                 "gte." + month.atDay(1).atStartOfDay(zone).format(iso),
                 "lt." + month.plusMonths(1).atDay(1).atStartOfDay(zone).format(iso));
 
-        Future<List<DiaryRow>> diariesF = async(() -> fetchDiaries(petFilter, dateRange));
-        Future<List<WalkRow>> walksF = async(() -> fetchWalks(petFilter, timeRange));
-        Future<List<CareRecordRow>> careF = async(() -> DiaryHttp.execute(
+        Future<List<DiaryRow>> diariesF = async(() -> pets.isEmpty()
+                ? Collections.emptyList() : fetchDiaries(petFilter, dateRange));
+        Future<List<WalkRow>> walksF = async(() -> fetchWalks(timeRange));
+        Future<List<CareRecordRow>> careF = async(() -> pets.isEmpty() ? Collections.emptyList() : DiaryHttp.execute(
                 api.careRecords(petFilter, dateRange)));
-        Future<List<ScheduleRow>> scheduleF = async(() -> DiaryHttp.execute(
+        Future<List<ScheduleRow>> scheduleF = async(() -> pets.isEmpty() ? Collections.emptyList() : DiaryHttp.execute(
                 api.careSchedules(petFilter, timeRange)));
 
         // 일기는 이 화면의 핵심이므로 실패하면 전체 실패로 처리
@@ -212,7 +212,8 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         return new MonthData(pets,
                 DiaryRowMapper.toRecordsByPet(pets, walks, careRecords, schedules, zone),
                 DiaryRowMapper.toDiaries(pets, diaries, photoUrls),
-                warnings.isEmpty() ? null : joinWarnings(warnings));
+                warnings.isEmpty() ? null : joinWarnings(warnings),
+                DiaryRowMapper.toCalendarWalkTotals(walks, zone));
     }
 
     private static String joinWarnings(List<String> warnings) {
@@ -262,22 +263,23 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         throw last;
     }
 
-    private List<WalkRow> fetchWalks(String petFilter, List<String> range) throws IOException {
+    private List<WalkRow> fetchWalks(List<String> range) throws IOException {
+        String ownerFilter = "eq." + ownerId;
         if (elapsedColumnWorks) {
             try {
-                return DiaryHttp.execute(api.walks(petFilter, range));
+                return DiaryHttp.execute(api.walks(ownerFilter, range));
             } catch (IOException e) {
                 if (!DiaryHttp.isMissing(e)) throw e;
                 elapsedColumnWorks = false;
             }
         }
-        return DiaryHttp.execute(api.walksLegacy(petFilter, range));
+        return DiaryHttp.execute(api.walksLegacy(ownerFilter, range));
     }
 
-    private DiaryDetail loadDetailBlocking(LocalDate date) throws IOException {
+    private DiaryDetail loadDetailBlocking(LocalDate date, String walkPetId) throws IOException {
         List<PetInfo> pets = petsNow();
         DiaryRow row = pets.isEmpty() ? null : latestOnDate(petFilter(pets), date);
-        DayRecord walkSummary = pets.isEmpty() ? null : loadWalkSummary(date, petFilter(pets));
+        DayRecord walkSummary = loadWalkSummary(date, walkPetId);
         if (row == null) {
             return new DiaryDetail(null, date, "", "", Collections.<DiaryPhoto>emptyList(),
                     Collections.<String>emptyList(), walkSummary);
@@ -288,15 +290,14 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
                 DiaryRowMapper.detailPhotos(row, urls), DiaryRowMapper.tagPetIds(pets, row), walkSummary);
     }
 
-    private DayRecord loadWalkSummary(LocalDate date, String petFilter) {
+    private DayRecord loadWalkSummary(LocalDate date, String walkPetId) {
         ZoneId zone = ZoneId.systemDefault();
         DateTimeFormatter iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
         List<String> range = Arrays.asList(
                 "gte." + date.atStartOfDay(zone).format(iso),
                 "lt." + date.plusDays(1).atStartOfDay(zone).format(iso));
         try {
-            return DiaryRowMapper.toRecords(null, fetchWalks(petFilter, range),
-                    Collections.emptyMap(), zone).get(date);
+            return DiaryRowMapper.toWalkTotals(fetchWalks(range), walkPetId, zone).get(date);
         } catch (IOException e) {
             // 산책 조회가 실패해도 일기 작성과 편집은 가능해야 한다.
             android.util.Log.w("DiaryRepository", "Could not load daily walk summary");

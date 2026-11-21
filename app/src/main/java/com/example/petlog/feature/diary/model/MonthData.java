@@ -18,6 +18,7 @@ public class MonthData {
     private final List<PetInfo> pets;
     private final Map<String, Map<LocalDate, DayRecord>> byPet; // 산책/케어만 담긴 반려견별 기록
     private final Map<LocalDate, DayDiary> diaries;
+    private final Map<LocalDate, DayRecord> allWalks;
     private final Map<LocalDate, DayRecord> legacyRecords; // 반려견 구분 없는 예전 방식
     private final String legacyName;
     private final String warning;  // 일부만 불러온 경우의 안내 (없으면 null)
@@ -25,6 +26,13 @@ public class MonthData {
     /** 여러 반려견: 반려견 id → 날짜별 산책/케어 기록, 날짜별 일기. */
     public MonthData(List<PetInfo> pets, Map<String, Map<LocalDate, DayRecord>> byPet,
                      Map<LocalDate, DayDiary> diaries, String warning) {
+        this(pets, byPet, diaries, warning, null);
+    }
+
+    public MonthData(List<PetInfo> pets, Map<String, Map<LocalDate, DayRecord>> byPet,
+                     Map<LocalDate, DayDiary> diaries, String warning,
+                     Map<LocalDate, DayRecord> allWalks) {
+        this.allWalks = allWalks;
         this.pets = pets == null ? Collections.<PetInfo>emptyList() : pets;
         this.byPet = byPet == null
                 ? Collections.<String, Map<LocalDate, DayRecord>>emptyMap() : byPet;
@@ -40,6 +48,7 @@ public class MonthData {
     }
 
     public MonthData(String petName, Map<LocalDate, DayRecord> records, String warning) {
+        this.allWalks = null;
         this.pets = Collections.emptyList();
         this.byPet = Collections.emptyMap();
         this.diaries = Collections.emptyMap();
@@ -60,6 +69,7 @@ public class MonthData {
         if (legacyRecords != null) return legacyRecords;
 
         Set<LocalDate> dates = new HashSet<>();
+        if (petId == null && allWalks != null) dates.addAll(allWalks.keySet());
         for (Map.Entry<String, Map<LocalDate, DayRecord>> e : byPet.entrySet()) {
             if (petId == null || petId.equals(e.getKey())) dates.addAll(e.getValue().keySet());
         }
@@ -78,7 +88,9 @@ public class MonthData {
             }
             DayDiary diary = diaries.get(date);
             if (diary != null && petId != null && !diary.hasTag(petId)) diary = null;
-            out.put(date, DayRecord.merge(date, parts, diary));
+            // 전체 보기에서는 공동 산책이 중복된 반려견별 합계를 사용하지 않는다.
+            DayRecord walkTotal = petId == null && allWalks != null ? allWalks.get(date) : null;
+            out.put(date, DayRecord.merge(date, parts, diary, walkTotal));
         }
         return out;
     }

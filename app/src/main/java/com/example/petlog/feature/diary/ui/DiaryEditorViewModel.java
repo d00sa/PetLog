@@ -64,6 +64,7 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     private List<PetInfo> pets = new ArrayList<>();
     private Set<String> initialTags = new LinkedHashSet<>();
     private LocalDate date;
+    private String walkPetId;
     private String diaryId;
     private boolean existing;
     private boolean started;
@@ -92,17 +93,18 @@ public class DiaryEditorViewModel extends AndroidViewModel {
      * @param pets 태그로 붙일 수 있는 내 반려견들 (0개 ~ 전부 고를 수 있다)
      * @param defaultTagIds 새 일기일 때 처음 태그해 둘 반려견 (달력에서 한 마리만 보고 있었다면 그 아이)
      */
-    public void start(List<PetInfo> pets, LocalDate date, Set<String> defaultTagIds) {
+    public void start(List<PetInfo> pets, LocalDate date, Set<String> defaultTagIds, String walkPetId) {
         if (started) return;
         started = true;
         this.pets = new ArrayList<>(pets);
         this.initialTags = new LinkedHashSet<>(defaultTagIds);
         selectedTags.setValue(new LinkedHashSet<>(initialTags));
         this.date = date;
+        this.walkPetId = walkPetId;
         this.diaryId = UUID.randomUUID().toString(); // 새 일기용. 기존 일기가 있으면 아래에서 바뀐다.
         DiaryPhotoProcessor.clearAll(getApplication());
         loading.setValue(true);
-        repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
+        repository.loadDetail(date, walkPetId, new DiaryRepository.Callback<DiaryDetail>() {
             @Override
             public void onSuccess(DiaryDetail d) {
                 walkSummary.postValue(d.getWalkSummary());
@@ -164,7 +166,7 @@ public class DiaryEditorViewModel extends AndroidViewModel {
     public void refreshWalkSummary() {
         if (date == null) return;
         // 작성 중인 제목, 본문, 사진은 유지하고 산책 요약만 갱신한다.
-        repository.loadDetail(date, new DiaryRepository.Callback<DiaryDetail>() {
+        repository.loadDetail(date, walkPetId, new DiaryRepository.Callback<DiaryDetail>() {
             @Override
             public void onSuccess(DiaryDetail detail) {
                 walkSummary.postValue(detail.getWalkSummary());

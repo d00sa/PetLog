@@ -53,10 +53,58 @@ public class DiaryMultiPetTest {
     private static WalkRow walk(String pet, String start, double meters, long elapsedMs) {
         WalkRow w = new WalkRow();
         w.petId = pet;
+        w.participants = Arrays.asList(participant(pet));
         w.startedAt = start;
         w.distanceM = meters;
         w.elapsedMs = elapsedMs;
         return w;
+    }
+
+    private static DiaryRows.WalkParticipant participant(String petId) {
+        DiaryRows.WalkParticipant participant = new DiaryRows.WalkParticipant();
+        participant.petId = petId;
+        return participant;
+    }
+
+    @Test
+    public void calendarCountsSharedWalkOnceAndFiltersByParticipants() {
+        WalkRow shared = walk(BORI, "2026-11-16T07:00:00Z", 2000, 1_800_000);
+        shared.id = "shared";
+        shared.participants = Arrays.asList(participant(BORI), participant(KONG));
+        WalkRow solo = walk(BORI, "2026-11-16T08:00:00Z", 1000, 600_000);
+        solo.id = "solo";
+        List<WalkRow> walks = Arrays.asList(shared, solo, shared);
+        MonthData month = new MonthData(pets(),
+                DiaryRowMapper.toRecordsByPet(pets(), walks, null, null, SEOUL),
+                null, null, DiaryRowMapper.toCalendarWalkTotals(walks, SEOUL));
+        LocalDate date = LocalDate.of(2026, 11, 16);
+        assertWalkTotals(month.recordsFor(null).get(date), 2, 40, 3.0);
+        assertWalkTotals(month.recordsFor(BORI).get(date), 2, 40, 3.0);
+        assertWalkTotals(month.recordsFor(KONG).get(date), 1, 30, 2.0);
+    }
+
+    @Test
+    public void dailyWalkSummaryKeepsParticipantFilterAsWalksChange() {
+        LocalDate date = LocalDate.of(2026, 11, 16);
+        WalkRow solo = walk(BORI, "2026-11-16T08:00:00Z", 1000, 600_000);
+        solo.id = "solo";
+        WalkRow shared = walk(BORI, "2026-11-16T07:00:00Z", 2000, 1_800_000);
+        shared.id = "shared";
+        shared.participants = Arrays.asList(participant(BORI), participant(KONG));
+
+        List<WalkRow> before = Arrays.asList(solo);
+        List<WalkRow> afterSave = Arrays.asList(solo, shared, shared);
+        assertNull(DiaryRowMapper.toWalkTotals(before, KONG, SEOUL).get(date));
+        assertWalkTotals(DiaryRowMapper.toWalkTotals(afterSave, KONG, SEOUL).get(date), 1, 30, 2.0);
+        assertWalkTotals(DiaryRowMapper.toWalkTotals(afterSave, null, SEOUL).get(date), 2, 40, 3.0);
+        // 공동 산책 삭제 후에도 콩이 필터에는 보리 단독 산책이 나타나지 않는다.
+        assertNull(DiaryRowMapper.toWalkTotals(before, KONG, SEOUL).get(date));
+    }
+
+    private static void assertWalkTotals(DayRecord record, int count, int minutes, double km) {
+        assertEquals(count, record.getWalkCount());
+        assertEquals(minutes, record.getWalkMinutes());
+        assertEquals(km, record.getDistanceKm(), 0.0001);
     }
 
     private static CareRecordRow care(String pet, String title, String date) {
