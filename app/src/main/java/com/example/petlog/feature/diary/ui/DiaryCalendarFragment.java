@@ -30,6 +30,7 @@ import com.example.petlog.feature.diary.model.DiaryPhoto;
 import com.example.petlog.feature.diary.model.PetInfo;
 import com.example.petlog.feature.diary.util.CalendarMonthBuilder;
 import com.example.petlog.feature.diary.util.DiaryFormatter;
+import com.example.petlog.feature.pet.ui.PetViewModel;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -85,6 +86,8 @@ public class DiaryCalendarFragment extends Fragment {
                 getViewLifecycleOwner(), id -> viewModel.reload());
         new ViewModelProvider(requireActivity()).get(CareScheduleViewModel.class)
                 .changedCareId().observe(getViewLifecycleOwner(), id -> viewModel.reload());
+        new ViewModelProvider(requireActivity()).get(PetViewModel.class)
+                .deletedPetId().observe(getViewLifecycleOwner(), id -> viewModel.reload());
         bindViews(view);
 
         // 달력 그리드 (7열)
@@ -114,7 +117,7 @@ public class DiaryCalendarFragment extends Fragment {
         });
 
         // 일기 쓰기 (그날 일기가 아직 없을 때만)
-        btnWriteDiary.setOnClickListener(v -> openEditor());
+        btnWriteDiary.setOnClickListener(v -> openEditor(false));
         viewModel.getReadDetail().observe(getViewLifecycleOwner(), detail -> {
             if (detail == null) return;
             showReadDialog(detail);
@@ -310,11 +313,11 @@ public class DiaryCalendarFragment extends Fragment {
      * 일기 쓰기/수정 화면으로 이동. 그날 일기가 이미 있으면 그 일기를 고치는 화면이 된다.
      * 새 일기일 때는 달력에서 한 마리만 보고 있었다면 그 아이를 처음 태그해 둔다 (지워도 된다).
      */
-    private void openEditor() {
+    private void openEditor(boolean editing) {
         LocalDate date = viewModel.getSelectedDate().getValue();
         if (date == null) return;
         List<PetInfo> pets = pets();
-        if (pets.isEmpty()) {
+        if (!editing && pets.isEmpty()) {
             Toast.makeText(requireContext(), "등록된 반려견이 없어요. 반려견을 먼저 등록해 주세요.",
                     Toast.LENGTH_SHORT).show();
             return;
@@ -350,7 +353,7 @@ public class DiaryCalendarFragment extends Fragment {
         menu.getMenu().add(0, 2, 1, R.string.diary_delete);
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
-                openEditor();
+                openEditor(true);
             } else {
                 confirmDelete(diary);
             }
@@ -407,7 +410,7 @@ public class DiaryCalendarFragment extends Fragment {
         new AlertDialog.Builder(requireContext())
                 .setView(content)
                 .setNegativeButton(R.string.diary_close, null)
-                .setPositiveButton(R.string.diary_edit, (d, w) -> openEditor())
+                .setPositiveButton(R.string.diary_edit, (d, w) -> openEditor(true))
                 .show();
     }
 }

@@ -50,12 +50,12 @@ public final class DiaryPlan {
         this.coverPath = coverPath;
     }
 
-    /** 새 사진의 Storage 경로. 첫 폴더가 pet_id 여야 저장소 접근 정책을 통과한다. */
-    public static String newPath(String petId, LocalDate date, String uuid) {
-        return petId + "/" + date + "/" + uuid + ".jpg";
+    /** 새 사진의 Storage 경로. 기존 사진은 원래 경로를 그대로 사용한다. */
+    public static String newPath(String folder, LocalDate date, String uuid) {
+        return folder + "/" + date + "/" + uuid + ".jpg";
     }
 
-    public static DiaryPlan build(String petId, LocalDate date, List<String> serverPaths,
+    public static DiaryPlan build(String folder, LocalDate date, List<String> serverPaths,
                                   List<PhotoSlot> slots, Supplier<String> uuids) {
         if (slots.size() > DiaryRules.MAX_PHOTOS) {
             throw new IllegalArgumentException("사진은 최대 " + DiaryRules.MAX_PHOTOS + "장입니다.");
@@ -70,7 +70,7 @@ public final class DiaryPlan {
             PhotoSlot s = normalized.get(i);
             String path;
             if (s.isNew()) {
-                path = newPath(petId, date, uuids.get());
+                path = newPath(folder, date, uuids.get());
                 uploads.add(new Upload(path, s.getLocalFile()));
             } else {
                 path = s.getExistingPath();

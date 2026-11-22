@@ -46,6 +46,13 @@ public final class ScheduleNotificationReceiver extends BroadcastReceiver {
         }
     }
 
+    public static void cancelPetSummaries(Context context, String petId) {
+        NotificationManagerCompat manager = NotificationManagerCompat.from(context);
+        for (String period : new String[]{"daily", "weekly", "monthly"}) {
+            manager.cancel("summary_" + petId + "_" + period, 0);
+        }
+    }
+
     static void postOriginal(Context context, String account, ScheduleRow row) {
         post(context, account, row, ReminderKind.fromKey(row.reminderKind), Instant.parse(row.remindAt), true);
     }

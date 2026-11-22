@@ -217,6 +217,16 @@
                 android:text="@string/pet_cancel"
                 app:backgroundTint="@color/pet_tile_color"
                 android:textColor="@color/pet_muted" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/petDelete"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:minHeight="48dp"
+                android:text="@string/pet_delete"
+                android:textColor="?attr/colorError"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -7,6 +7,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
+import androidx.work.ListenableWorker.Result;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import okhttp3.MediaType;
@@ -33,6 +36,62 @@ public class PetRegistrationApiTest {
     private static final String DOG_ID = "7cd0fdd8-4b09-42df-b60e-9eec853f77ef";
     private static final String CAT_ID = "ce172203-303b-4965-93fc-c4e82bc36ffc";
     private static final String PHOTO_PATH = OWNER_ID + "/" + DOG_ID + "/" + CAT_ID + ".jpg";
+
+    @Test
+    public void deletionSendsOnlyPetIdAndReadsCleanupReceipt() throws IOException {
+        String receiptJson = "{\"schedule_ids\":[\"" + CAT_ID + "\"],\"profile_image_path\":\"" + PHOTO_PATH + "\"}";
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            Request request = chain.request();
+            assertEquals("POST", request.method());
+            assertEquals("/rest/v1/rpc/delete_pet", request.url().encodedPath());
+            Buffer body = new Buffer();
+            assertNotNull(request.body());
+            request.body().writeTo(body);
+            JsonObject fields = JsonParser.parseString(body.readUtf8()).getAsJsonObject();
+            assertEquals(1, fields.size());
+            assertEquals(DOG_ID, fields.get("p_pet_id").getAsString());
+            return new okhttp3.Response.Builder()
+                    .request(request)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(ResponseBody.create(receiptJson, MediaType.get("application/json")))
+                    .build();
+        }).build();
+
+        Response<PetApi.DeletionReceipt> response = api(client).deletePet(new PetApi.DeletePet(DOG_ID)).execute();
+        assertTrue(response.isSuccessful());
+        PetApi.DeletionReceipt receipt = response.body();
+        assertNotNull(receipt);
+        assertEquals(Collections.singletonList(CAT_ID), receipt.scheduleIds);
+        assertEquals(PHOTO_PATH, receipt.photoPath);
+    }
+
+    @Test
+    public void deletingProfileRetriesStorageFailureAndAcceptsAlreadyMissingFile() {
+        List<Integer> statuses = new ArrayList<>(Arrays.asList(503, 404));
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            Request request = chain.request();
+            assertEquals("DELETE", request.method());
+            assertEquals("/storage/v1/object/" + PetPhotoApi.BUCKET, request.url().encodedPath());
+            Buffer body = new Buffer();
+            request.body().writeTo(body);
+            assertEquals(PHOTO_PATH, JsonParser.parseString(body.readUtf8()).getAsJsonObject()
+                    .getAsJsonArray("prefixes").get(0).getAsString());
+            return new okhttp3.Response.Builder()
+                    .request(request)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(statuses.remove(0))
+                    .message("Storage response")
+                    .body(ResponseBody.create("{}", MediaType.get("application/json")))
+                    .build();
+        }).build();
+        PetPhotoApi storage = new Retrofit.Builder().baseUrl("https://example.test/")
+                .client(client).addConverterFactory(GsonConverterFactory.create()).build()
+                .create(PetPhotoApi.class);
+        assertEquals(Result.retry(), PetPhotoCleanupWorker.removePhoto(storage, PHOTO_PATH));
+        assertEquals(Result.success(), PetPhotoCleanupWorker.removePhoto(storage, PHOTO_PATH));
+    }
 
     @Test
     public void registrationSendsOwnerAndAllProfileFields() throws IOException {

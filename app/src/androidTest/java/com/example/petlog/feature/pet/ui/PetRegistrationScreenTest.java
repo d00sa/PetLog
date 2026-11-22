@@ -1,5 +1,13 @@
 package com.example.petlog.feature.pet.ui;
 
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -11,6 +19,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.navigation.fragment.NavHostFragment;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -18,6 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import com.example.petlog.BuildConfig;
 import com.example.petlog.MainActivity;
 import com.example.petlog.R;
+import com.example.petlog.feature.walk.ui.WalkRepository;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.textfield.TextInputLayout;
@@ -28,6 +38,7 @@ import org.junit.runner.RunWith;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 
 @RunWith(AndroidJUnit4.class)
 public class PetRegistrationScreenTest {
@@ -75,9 +86,11 @@ public class PetRegistrationScreenTest {
     }
 
     @Test
-    public void registersDogAndCatAndSwitchesBetweenProfiles() {
+    public void registersSwitchesAndDeletesProfiles() {
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             openEditor(screen);
+            screen.onActivity(activity -> assertEquals(View.GONE,
+                    activity.findViewById(R.id.petDelete).getVisibility()));
             fillProfile(screen, "보리", "24.80", R.string.pet_species_dog, R.string.pet_size_large, "골든 리트리버");
             selectDate(screen, R.id.editPetBirthFields, LocalDate.of(2020, 2, 29));
             LocalDate adoptionDate = LocalDate.of(2020, 3, 1);
@@ -121,7 +134,53 @@ public class PetRegistrationScreenTest {
                 assertTrue(dog.isChecked());
                 assertText(activity, R.id.petHeroName, "보리");
             });
+
+            tapDelete(screen);
+            onView(withText(R.string.pet_cancel)).inRoot(isDialog()).perform(click());
+            screen.onActivity(activity -> assertDestination(activity, R.id.petEditorFragment));
+
+            WalkRepository walks = WalkRepository.getInstance();
+            screen.onActivity(activity -> {
+                String id = new ViewModelProvider(activity).get(PetViewModel.class).selectedPetId();
+                walks.startTimeRecording(Collections.singletonList(id));
+            });
+            try {
+                screen.onActivity(activity -> activity.findViewById(R.id.petDelete).performClick());
+                onView(withText(R.string.pet_delete_confirm)).inRoot(isDialog()).perform(click());
+                screen.onActivity(activity -> {
+                    assertDestination(activity, R.id.petEditorFragment);
+                    assertText(activity, R.id.petSaveError, activity.getString(R.string.pet_delete_walk_pending));
+                    walks.stopTimeRecording();
+                });
+                screen.onActivity(activity -> activity.findViewById(R.id.petDelete).performClick());
+                onView(withText(R.string.pet_delete_confirm)).inRoot(isDialog()).perform(click());
+                screen.onActivity(activity -> assertDestination(activity, R.id.petEditorFragment));
+            } finally {
+                screen.onActivity(activity -> {
+                    walks.stopTimeRecording();
+                    walks.discardCompletedRecord();
+                });
+            }
+            screen.onActivity(activity -> activity.findViewById(R.id.petDelete).performClick());
+            onView(withText(R.string.pet_delete_confirm)).inRoot(isDialog()).perform(click());
+            screen.onActivity(activity -> {
+                assertDestination(activity, R.id.petFragment);
+                assertText(activity, R.id.petHeroName, "라떼");
+            });
+
+            tapDelete(screen);
+            onView(withText(R.string.pet_delete_confirm)).inRoot(isDialog()).perform(click());
+            screen.onActivity(activity -> {
+                assertDestination(activity, R.id.petFragment);
+                assertTrue(activity.findViewById(R.id.petEmpty).isShown());
+            });
         }
+    }
+
+    private static void tapDelete(ActivityScenario<MainActivity> screen) {
+        screen.onActivity(activity -> activity.findViewById(R.id.petEdit).performClick());
+        screen.onActivity(activity -> assertDestination(activity, R.id.petEditorFragment));
+        onView(withId(R.id.petDelete)).perform(scrollTo()).check(matches(isDisplayed())).perform(click());
     }
 
     private static void openEditor(ActivityScenario<MainActivity> screen) {
