@@ -1,8 +1,10 @@
 package com.example.petlog.feature.pet.ui;
 
 import android.app.Application;
+import android.net.Uri;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -20,6 +22,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class PetViewModel extends AndroidViewModel {
     enum Status { LOADING, EMPTY, READY, ERROR }
@@ -90,7 +93,12 @@ public final class PetViewModel extends AndroidViewModel {
         }
     }
 
-    void save(PetProfile draft, boolean editing) {
+    void photoUrl(String petId, String path, Consumer<String> result) {
+        if (BuildConfig.LOCAL_PREVIEW) result.accept(path);
+        else repository.photoUrl(petId, path, result);
+    }
+
+    void save(PetProfile draft, boolean editing, @Nullable Uri photo, @Nullable String photoId, boolean removePhoto) {
         if (saveStatus.getValue() == SaveStatus.SAVING) {
             return;
         }
@@ -98,14 +106,17 @@ public final class PetViewModel extends AndroidViewModel {
         saveStatus.setValue(SaveStatus.SAVING);
         if (BuildConfig.LOCAL_PREVIEW) {
             List<PetProfile> updated = new ArrayList<>(profiles);
-            if (editing) updated.replaceAll(profile -> profile.id.equals(draft.id) ? draft : profile);
-            else updated.add(draft);
+            String path = photo != null ? photo.toString() : removePhoto ? null : draft.profileImagePath;
+            PetProfile preview = new PetProfile(draft.id, draft.name, draft.species, draft.breed,
+                    draft.birthDate, draft.breedSize, draft.weightKg, draft.adoptionDate, path);
+            if (editing) updated.replaceAll(profile -> profile.id.equals(draft.id) ? preview : profile);
+            else updated.add(preview);
             selectedId = draft.id;
             showProfiles(updated);
             saveStatus.setValue(SaveStatus.DONE);
             return;
         }
-        repository.save(draft, editing, new PetRepository.Result() {
+        repository.save(draft, editing, photo, photoId, removePhoto, new PetRepository.Result() {
             @Override
             public void onSuccess(List<PetProfile> rows) {
                 selectedId = draft.id;
@@ -117,6 +128,7 @@ public final class PetViewModel extends AndroidViewModel {
             public void onError(Error error) {
                 saveError = error;
                 saveStatus.setValue(SaveStatus.ERROR);
+                if (error == Error.CONFLICT) reload();
             }
         });
     }
@@ -173,6 +185,8 @@ public final class PetViewModel extends AndroidViewModel {
         switch (error) {
             case NETWORK: return R.string.pet_network_error;
             case SIGN_IN: return R.string.pet_session_error;
+            case PHOTO: return R.string.pet_photo_error;
+            case CONFLICT: return R.string.pet_photo_conflict;
             default: return saving ? R.string.pet_write_error : R.string.pet_read_error;
         }
     }

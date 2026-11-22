@@ -4,11 +4,13 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
@@ -122,6 +124,16 @@ public final class PetFragment extends Fragment {
     }
 
     private void showProfile(View view, PetProfile profile) {
+        ImageView photo = view.findViewById(R.id.petHeroPhoto);
+        String path = profile.profileImagePath;
+        boolean hasPhoto = path != null && !path.isEmpty();
+        photo.setOnClickListener(hasPhoto ? clicked -> openPhoto(profile.id, path) : null);
+        photo.setClickable(hasPhoto);
+        photo.setFocusable(hasPhoto);
+        photo.setImportantForAccessibility(hasPhoto ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        photo.setContentDescription(hasPhoto ? getString(R.string.pet_photo_open) : null);
+        PetPhotoView.show(photo, getViewLifecycleOwner(), model, profile.id, hasPhoto ? path : null, null);
         LocalDate birthDate = parseProfileDate(profile.birthDate);
         LocalDate adoption = parseProfileDate(profile.adoptionDate);
         PetCatalog.Species category = PetCatalog.Species.fromValue(profile.species);
@@ -186,6 +198,13 @@ public final class PetFragment extends Fragment {
             return date.isAfter(LocalDate.now()) ? null : date;
         } catch (DateTimeParseException e) {
             return null;
+        }
+    }
+
+    private void openPhoto(String petId, String path) {
+        FragmentManager manager = getChildFragmentManager();
+        if (!manager.isStateSaved() && manager.findFragmentByTag(PetPhotoDialog.TAG) == null) {
+            PetPhotoDialog.create(petId, path).showNow(manager, PetPhotoDialog.TAG);
         }
     }
 
