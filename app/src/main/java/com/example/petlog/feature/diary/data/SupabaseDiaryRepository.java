@@ -50,7 +50,7 @@ import okhttp3.RequestBody;
 
 /**
  * Supabase 에서 한 달치 일기/산책/케어를 읽고, 일기(+사진 3장)를 저장한다.
- * 로그인한 사용자의 권한으로 호출하며 RLS 가 본인 반려견 데이터만 허용한다.
+ * 로그인한 사용자의 권한으로 호출하며 RLS 가 본인 일기와 반려견 데이터만 허용한다.
  *
  * 읽기: ① 내 첫 반려견 → ② diaries, walks, care_records, care_schedules 를 동시에 → ③ 대표 사진 주소 만들기
  *   일기 외의 조회가 실패해도 나머지는 보여주고, 실패 사실은 MonthData.warning 으로 알린다.
@@ -169,8 +169,7 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
                 "gte." + month.atDay(1).atStartOfDay(zone).format(iso),
                 "lt." + month.plusMonths(1).atDay(1).atStartOfDay(zone).format(iso));
 
-        Future<List<DiaryRow>> diariesF = async(() -> pets.isEmpty()
-                ? Collections.emptyList() : fetchDiaries(petFilter, dateRange));
+        Future<List<DiaryRow>> diariesF = async(() -> fetchDiaries(dateRange));
         Future<List<WalkRow>> walksF = async(() -> fetchWalks(timeRange));
         Future<List<CareRecordRow>> careF = async(() -> pets.isEmpty() ? Collections.emptyList() : DiaryHttp.execute(
                 api.careRecords(petFilter, dateRange)));
@@ -235,7 +234,7 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
      * 일기를 사진 목록/태그와 함께 읽는다. diary_photos 나 diary_pet_tags 테이블이 아직 없으면
      * (마이그레이션 전) 없는 부분만 빼고 다시 읽는다. 태그가 없으면 일기의 pet_id 를 태그로 본다 (DiaryRowMapper).
      */
-    private List<DiaryRow> fetchDiaries(String petFilter, List<String> dates) throws IOException {
+    private List<DiaryRow> fetchDiaries(List<String> dates) throws IOException {
         boolean p = photoEmbedWorks;
         boolean t = tagEmbedWorks;
         List<boolean[]> attempts = new ArrayList<>();
@@ -251,7 +250,7 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         for (boolean[] a : attempts) {
             try {
                 List<DiaryRow> rows = DiaryHttp.execute(
-                        api.diaries(diarySelect(a[0], a[1]), petFilter, dates));
+                        api.diaries(diarySelect(a[0], a[1]), dates));
                 photoEmbedWorks = a[0];
                 tagEmbedWorks = a[1];
                 return rows;
@@ -278,7 +277,7 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
 
     private DiaryDetail loadDetailBlocking(LocalDate date, String walkPetId) throws IOException {
         List<PetInfo> pets = petsNow();
-        DiaryRow row = pets.isEmpty() ? null : latestOnDate(petFilter(pets), date);
+        DiaryRow row = latestOnDate(date);
         DayRecord walkSummary = loadWalkSummary(date, walkPetId);
         if (row == null) {
             return new DiaryDetail(null, date, "", "", Collections.<DiaryPhoto>emptyList(),
@@ -306,9 +305,8 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
     }
 
     /** 그날의 일기 (사용자당 하루 한 편. 예전 데이터에 여러 편이 있으면 가장 나중 것). */
-    private DiaryRow latestOnDate(String petFilter, LocalDate date) throws IOException {
-        List<DiaryRow> rows = fetchDiaries(petFilter,
-                Arrays.asList("gte." + date, "lte." + date));
+    private DiaryRow latestOnDate(LocalDate date) throws IOException {
+        List<DiaryRow> rows = fetchDiaries(Arrays.asList("gte." + date, "lte." + date));
         return rows.isEmpty() ? null : rows.get(rows.size() - 1);
     }
 
@@ -399,8 +397,8 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
      * 5) 화면에서 뺀 예전 사진 파일을 지운다 (실패해도 저장 결과에는 영향 없음).
      * 2)에서 실패하면 1)에서 올린 파일을 되돌려 지운다.
      *
-     * diaries.pet_id(NOT NULL)는 일기의 "기준 반려견"이다: 고치는 일기는 원래 값 그대로, 새 일기는 첫 번째 태그
-     * (태그가 없으면 첫 번째 반려견). 태그와는 별개이며, 사진 저장 폴더({pet_id}/…)도 이 반려견을 쓴다.
+     * 일기는 계정 소유다. 새 일기의 pet_id는 기존 앱 호환을 위해 첫 번째 태그나 반려견으로 채운다.
+     * 삭제된 기준 반려견은 null로 남으며, 새 사진은 계정 폴더를 사용한다.
      */
     private SaveResult saveBlocking(DiaryDraft draft) throws IOException {
         DiaryRules.Problem problem = DiaryRules.validate(draft.getTitle(), draft.getContent(),
@@ -409,7 +407,6 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
             throw new IllegalArgumentException("Invalid diary: " + problem);
         }
         List<PetInfo> pets = petsNow();
-        if (pets.isEmpty()) throw new IllegalStateException("No pets");
         String diaryId = DiaryHttp.requireUuid(draft.getDiaryId());
         LocalDate date = draft.getDate();
 
@@ -417,14 +414,14 @@ public final class SupabaseDiaryRepository implements DiaryRepository {
         List<String> tags = new ArrayList<>();
         for (PetInfo p : pets) if (draft.getTagPetIds().contains(p.getId())) tags.add(p.getId());
 
-        DiaryRow current = latestOnDate(petFilter(pets), date); // 그날의 일기
+        DiaryRow current = latestOnDate(date);
         boolean update = draft.isExisting() && current != null && diaryId.equals(current.id);
-        String anchorPetId = update && current.petId != null ? current.petId
-                : (tags.isEmpty() ? pets.get(0).getId() : tags.get(0));
+        if (!update && pets.isEmpty()) throw new IllegalStateException("No pets");
+        String anchorPetId = update ? current.petId : (tags.isEmpty() ? pets.get(0).getId() : tags.get(0));
         List<String> serverPaths = new ArrayList<>();
         if (update) serverPaths.addAll(DiaryRowMapper.allPhotoPaths(current));
 
-        DiaryPlan plan = DiaryPlan.build(anchorPetId, date, serverPaths, draft.getSlots(),
+        DiaryPlan plan = DiaryPlan.build("accounts/" + ownerId, date, serverPaths, draft.getSlots(),
                 () -> UUID.randomUUID().toString());
 
         List<String> uploaded = new ArrayList<>();

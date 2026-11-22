@@ -40,4 +40,5 @@ google-services.json
 /AGENTS.md
 
 # Local Supabase migrations
-/supabase/migrations/
+/supabase/migrations/*
+!/supabase/migrations/202611220002_delete_pet_keep_history.sql

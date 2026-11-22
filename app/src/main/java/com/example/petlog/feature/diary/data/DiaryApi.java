@@ -35,7 +35,6 @@ public interface DiaryApi {
      */
     @GET("rest/v1/diaries?order=entry_date.asc,created_at.asc")
     Call<List<DiaryRows.DiaryRow>> diaries(@Query(value = "select", encoded = true) String select,
-                                           @Query("pet_id") String pet,
                                            @Query("entry_date") List<String> dates);
 
     /** 일기 한 편을 id 로 조회 (지울 사진 경로를 알아내는 용도). */
@@ -96,7 +95,7 @@ public interface DiaryApi {
 
     // ---------- Storage ----------
 
-    /** 사진 올리기. path 는 "{pet_id}/{날짜}/{uuid}.jpg" 처럼 슬래시를 그대로 둔다. */
+    /** 사진 올리기. 경로의 슬래시는 그대로 둔다. */
     @POST("storage/v1/object/{bucket}/{path}")
     Call<ResponseBody> uploadPhoto(@Path("bucket") String bucket,
                                    @Path(value = "path", encoded = true) String path,

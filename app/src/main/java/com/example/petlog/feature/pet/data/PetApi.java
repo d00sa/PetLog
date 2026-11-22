@@ -15,6 +15,22 @@ import retrofit2.http.PATCH;
 import retrofit2.http.Query;
 
 public interface PetApi {
+    @POST("rest/v1/rpc/delete_pet")
+    Call<DeletionReceipt> deletePet(@Body DeletePet request);
+
+    final class DeletePet {
+        @SerializedName("p_pet_id") final String petId;
+
+        DeletePet(String petId) {
+            this.petId = petId;
+        }
+    }
+
+    final class DeletionReceipt {
+        @SerializedName("schedule_ids") List<String> scheduleIds;
+        @SerializedName("profile_image_path") String photoPath;
+    }
+
     String PROFILE_COLUMNS = "id,name,species,breed,birth_date,breed_size,weight_kg,adoption_date,profile_image_path";
 
     @GET("rest/v1/pets?select=" + PROFILE_COLUMNS + "&order=created_at.asc,id.asc")

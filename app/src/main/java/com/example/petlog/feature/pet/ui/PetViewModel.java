@@ -14,6 +14,7 @@ import com.example.petlog.R;
 import com.example.petlog.feature.pet.data.PetProfile;
 import com.example.petlog.feature.pet.data.PetRepository;
 import com.example.petlog.feature.pet.data.PetRepository.Error;
+import com.example.petlog.feature.walk.ui.WalkRepository;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -26,7 +27,7 @@ import java.util.function.Consumer;
 
 public final class PetViewModel extends AndroidViewModel {
     enum Status { LOADING, EMPTY, READY, ERROR }
-    enum SaveStatus { IDLE, SAVING, DONE, ERROR }
+    enum SaveStatus { IDLE, SAVING, DONE, ERROR, DELETING, DELETED, DELETE_ERROR }
 
     static final int WALK_COUNT_LOADING = -1;
     static final int WALK_COUNT_ERROR = -2;
@@ -34,6 +35,7 @@ public final class PetViewModel extends AndroidViewModel {
     private final MutableLiveData<Status> status = new MutableLiveData<>();
     private final MutableLiveData<SaveStatus> saveStatus = new MutableLiveData<>(SaveStatus.IDLE);
     private final MutableLiveData<PetProfile> selected = new MutableLiveData<>();
+    private final MutableLiveData<String> deletedPetId = new MutableLiveData<>();
     private final PetRepository repository;
     private final MutableLiveData<Integer> weeklyWalks = new MutableLiveData<>(WALK_COUNT_LOADING);
     private int walkRequestVersion;
@@ -52,6 +54,10 @@ public final class PetViewModel extends AndroidViewModel {
     LiveData<SaveStatus> saveStatus() { return saveStatus; }
     LiveData<PetProfile> selected() { return selected; }
     public String selectedPetId() { return selectedId; }
+    public LiveData<String> deletedPetId() { return deletedPetId; }
+    boolean editingBusy() {
+        return saveStatus.getValue() == SaveStatus.SAVING || saveStatus.getValue() == SaveStatus.DELETING;
+    }
     LiveData<Integer> weeklyWalks() { return weeklyWalks; }
     List<PetProfile> profiles() { return profiles; }
     Error loadError() { return loadError; }
@@ -64,7 +70,7 @@ public final class PetViewModel extends AndroidViewModel {
     }
 
     void reload() {
-        if (status.getValue() == Status.LOADING || saveStatus.getValue() == SaveStatus.SAVING) {
+        if (status.getValue() == Status.LOADING || editingBusy()) {
             return;
         }
         if (BuildConfig.LOCAL_PREVIEW) {
@@ -87,7 +93,7 @@ public final class PetViewModel extends AndroidViewModel {
     }
 
     void prepareEditor() {
-        if (saveStatus.getValue() != SaveStatus.SAVING) {
+        if (!editingBusy()) {
             saveError = null;
             saveStatus.setValue(SaveStatus.IDLE);
         }
@@ -99,7 +105,7 @@ public final class PetViewModel extends AndroidViewModel {
     }
 
     void save(PetProfile draft, boolean editing, @Nullable Uri photo, @Nullable String photoId, boolean removePhoto) {
-        if (saveStatus.getValue() == SaveStatus.SAVING) {
+        if (editingBusy()) {
             return;
         }
         saveError = null;
@@ -131,6 +137,42 @@ public final class PetViewModel extends AndroidViewModel {
                 if (error == Error.CONFLICT) reload();
             }
         });
+    }
+
+    void delete(String petId) {
+        if (editingBusy()) return;
+        if (WalkRepository.getInstance().hasUnfinishedWalkFor(petId)) {
+            saveError = Error.WALK_PENDING;
+            saveStatus.setValue(SaveStatus.DELETE_ERROR);
+            return;
+        }
+        saveError = null;
+        saveStatus.setValue(SaveStatus.DELETING);
+        if (BuildConfig.LOCAL_PREVIEW) {
+            onDeleted(petId);
+            return;
+        }
+        repository.delete(petId, new PetRepository.DeleteResult() {
+            @Override
+            public void onSuccess() {
+                onDeleted(petId);
+            }
+
+            @Override
+            public void onError(Error error) {
+                saveError = error;
+                saveStatus.setValue(SaveStatus.DELETE_ERROR);
+            }
+        });
+    }
+
+    private void onDeleted(String petId) {
+        List<PetProfile> remaining = new ArrayList<>(profiles);
+        remaining.removeIf(profile -> petId.equals(profile.id));
+        selectedId = null;
+        showProfiles(remaining);
+        deletedPetId.setValue(petId);
+        saveStatus.setValue(SaveStatus.DELETED);
     }
 
     void select(PetProfile profile) {

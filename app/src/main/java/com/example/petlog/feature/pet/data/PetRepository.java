@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.feature.auth.data.AuthRepository;
+import com.example.petlog.feature.care.notifications.ScheduleNotificationReceiver;
 import com.example.petlog.feature.walk.ui.data.WalkApi;
 
 import org.json.JSONException;
@@ -31,7 +32,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 public final class PetRepository {
-    public enum Error { NETWORK, SIGN_IN, SERVER, PHOTO, CONFLICT }
+    public enum Error { NETWORK, SIGN_IN, SERVER, PHOTO, CONFLICT, WALK_PENDING }
 
     private static final ExecutorService PHOTO_WRITES = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -126,6 +127,56 @@ public final class PetRepository {
         });
     }
 
+    public interface DeleteResult {
+        void onSuccess();
+        void onError(Error error);
+    }
+
+    public void delete(String petId, DeleteResult result) {
+        String owner = signedInOwner();
+        if (owner == null) {
+            result.onError(Error.SIGN_IN);
+            return;
+        }
+        PHOTO_WRITES.execute(() -> {
+            if (!owner.equals(signedInOwner())) {
+                main.post(() -> result.onError(Error.SIGN_IN));
+                return;
+            }
+            Error error = null;
+            try {
+                Response<PetApi.DeletionReceipt> response = auth.createAuthenticatedService(PetApi.class)
+                        .deletePet(new PetApi.DeletePet(petId)).execute();
+                try (ResponseBody ignored = response.errorBody()) {
+                    PetApi.DeletionReceipt receipt = response.body();
+                    if (response.code() == 401) {
+                        error = Error.SIGN_IN;
+                    } else if (!response.isSuccessful() || receipt == null || receipt.scheduleIds == null) {
+                        error = Error.SERVER;
+                    } else {
+                        for (String id : receipt.scheduleIds) {
+                            ScheduleNotificationReceiver.cancel(context, id);
+                        }
+                        ScheduleNotificationReceiver.cancelPetSummaries(context, petId);
+                        PetPhotoCleanupWorker.enqueue(context, owner, petId, receipt.photoPath);
+                    }
+                }
+            } catch (AuthRepository.SignInRequiredException e) {
+                error = Error.SIGN_IN;
+            } catch (IOException e) {
+                error = Error.NETWORK;
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                error = Error.SERVER;
+            }
+            Error failure = error;
+            main.post(() -> {
+                if (!owner.equals(signedInOwner())) result.onError(Error.SIGN_IN);
+                else if (failure != null) result.onError(failure);
+                else result.onSuccess();
+            });
+        });
+    }
+
     public void photoUrl(String petId, String path, Consumer<String> result) {
         String owner = signedInOwner();
         if (!PetProfileWriter.isPhotoPath(path, owner, petId)) {
@@ -200,7 +251,7 @@ public final class PetRepository {
     }
 
     @Nullable
-    private String signedInOwner() {
+    String signedInOwner() {
         SessionManager.Session session = sessions.read();
         if (session == null) {
             return null;

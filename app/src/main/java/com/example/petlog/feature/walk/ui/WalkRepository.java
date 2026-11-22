@@ -66,6 +66,12 @@ public class WalkRepository {
         return activePetIds;
     }
 
+    public boolean hasUnfinishedWalkFor(String petId) {
+        WalkRecord completed = _completedRecord.getValue();
+        return activePetIds.contains(petId) || (completed != null
+                && _saveState.getValue() != SaveState.SUCCESS && completed.getPetIds().contains(petId));
+    }
+
     static final class PetChoice {
         final String id;
         final String name;

@@ -1,4 +1,5 @@
 package com.example.petlog.feature.walk.ui;
+import com.example.petlog.feature.pet.ui.PetViewModel;
 import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
 import android.Manifest;
@@ -1162,16 +1163,13 @@ public class WalkFragment extends Fragment {
             reloadFilteredRecords(requireContext());
         });
 
-        _viewModel.loadWalkPetChoices(requireContext(), pets -> {
-            if (getView() != view) return;
-            bannerPets = pets;
-            renderPetBanner(view);
-            for (WalkRepository.PetChoice pet : pets) {
-                addRecordFilterChip(filterGroup, pet.name, pet.id);
-            }
-        }, () -> {
-            // 반려견 조회에 실패해도 전체 필터는 사용할 수 있다.
-        });
+        refreshRecordPetChoices(view, filterGroup, allChip);
+        new ViewModelProvider(requireActivity()).get(PetViewModel.class)
+                .deletedPetId().observe(getViewLifecycleOwner(), id -> {
+                    if (id.equals(recordFilterPetId)) filterGroup.check(allChip.getId());
+                    else reloadFilteredRecords(requireContext());
+                    refreshRecordPetChoices(view, filterGroup, allChip);
+                });
 
         Button toggleButton = view.findViewById(R.id.walk_records_toggle);
         toggleButton.setOnClickListener(v -> {
@@ -1187,6 +1185,24 @@ public class WalkFragment extends Fragment {
         _recordAdapter = new WalkRecordAdapter();
         _recordAdapter.setOnRecordClickListener(this::showRecordDialog);
         recordsList.setAdapter(_recordAdapter);
+    }
+
+    private void refreshRecordPetChoices(View view, ChipGroup filters, Chip allChip) {
+        _viewModel.loadWalkPetChoices(requireContext(), pets -> {
+            if (getView() != view) return;
+            bannerPets = pets;
+            renderPetBanner(view);
+            String selectedPet = recordFilterPetId;
+            int checked = allChip.getId();
+            filters.removeViews(1, filters.getChildCount() - 1);
+            for (WalkRepository.PetChoice pet : pets) {
+                Chip choice = addRecordFilterChip(filters, pet.name, pet.id);
+                if (pet.id.equals(selectedPet)) checked = choice.getId();
+            }
+            filters.check(checked);
+        }, () -> {
+            // The existing filters remain available when a refresh fails.
+        });
     }
 
     private void reloadFilteredRecords(Context context) {

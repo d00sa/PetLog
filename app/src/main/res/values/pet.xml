@@ -116,4 +116,11 @@
         <item name="backgroundTint">@color/pet_yellow</item>
         <item name="cornerRadius">28dp</item>
     </style>
+    <string name="pet_delete">펫 삭제</string>
+    <string name="pet_delete_title">%1$s의 프로필을 삭제할까요?</string>
+    <string name="pet_delete_message">프로필과 이 펫의 케어 일정·루틴이 삭제됩니다. 일기·사진과 산책 기록은 계정에 남습니다. 삭제한 프로필은 복구할 수 없습니다.</string>
+    <string name="pet_delete_confirm">삭제</string>
+    <string name="pet_delete_success">펫을 삭제했어요.</string>
+    <string name="pet_delete_error">펫을 삭제하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="pet_delete_walk_pending">이 펫과의 산책을 먼저 저장하거나 취소해 주세요.</string>
 </resources>

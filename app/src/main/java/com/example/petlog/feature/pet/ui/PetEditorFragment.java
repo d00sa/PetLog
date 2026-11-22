@@ -1,5 +1,6 @@
 package com.example.petlog.feature.pet.ui;
 
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -7,12 +8,14 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
@@ -23,6 +26,7 @@ import com.example.petlog.feature.pet.data.PetProfile;
 import com.example.petlog.feature.pet.data.PetRepository.Error;
 import com.example.petlog.feature.pet.ui.PetCatalog.Size;
 import com.example.petlog.feature.pet.ui.PetCatalog.Species;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.math.BigDecimal;
@@ -124,7 +128,25 @@ public final class PetEditorFragment extends Fragment {
                 state == null ? null : state.getBundle("adoption"), editing ? args.getString("adoption") : null);
         TextView save = view.findViewById(R.id.petSave);
         View cancel = view.findViewById(R.id.petCancel);
+        TextView delete = view.findViewById(R.id.petDelete);
         TextView saveError = view.findViewById(R.id.petSaveError);
+        delete.setVisibility(editing ? View.VISIBLE : View.GONE);
+        if (editing) {
+            delete.setOnClickListener(button -> {
+                if (model.saveError() == Error.SIGN_IN) {
+                    startActivity(new Intent(requireContext(), AuthActivity.class));
+                    requireActivity().finish();
+                    return;
+                }
+                AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(getString(R.string.pet_delete_title, args.getString("name")))
+                        .setMessage(R.string.pet_delete_message)
+                        .setNegativeButton(R.string.pet_cancel, null)
+                        .setPositiveButton(R.string.pet_delete_confirm, (confirmed, which) -> model.delete(petId))
+                        .show();
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(delete.getCurrentTextColor());
+            });
+        }
 
         save.setOnClickListener(button -> {
             if (model.saveError() == Error.SIGN_IN) {
@@ -171,11 +193,14 @@ public final class PetEditorFragment extends Fragment {
         cancel.setOnClickListener(button -> NavHostFragment.findNavController(this).popBackStack());
 
         model.saveStatus().observe(getViewLifecycleOwner(), status -> {
-            if (status == PetViewModel.SaveStatus.DONE) {
+            if (status == PetViewModel.SaveStatus.DONE || status == PetViewModel.SaveStatus.DELETED) {
+                if (status == PetViewModel.SaveStatus.DELETED) {
+                    Toast.makeText(requireContext(), R.string.pet_delete_success, Toast.LENGTH_SHORT).show();
+                }
                 NavHostFragment.findNavController(this).popBackStack();
                 return;
             }
-            boolean saving = status == PetViewModel.SaveStatus.SAVING;
+            boolean saving = model.editingBusy();
             savingBack.setEnabled(saving);
             nameField.setEnabled(!saving);
             weightField.setEnabled(!saving);
@@ -185,12 +210,18 @@ public final class PetEditorFragment extends Fragment {
             save.setEnabled(!saving);
             pickPhoto.setEnabled(!saving);
             deletePhoto.setEnabled(!saving);
+            delete.setEnabled(!saving);
             cancel.setEnabled(!saving);
             view.findViewById(R.id.petSaving).setVisibility(saving ? View.VISIBLE : View.GONE);
-            boolean failed = status == PetViewModel.SaveStatus.ERROR;
+            boolean deleteFailed = status == PetViewModel.SaveStatus.DELETE_ERROR;
+            boolean failed = status == PetViewModel.SaveStatus.ERROR || deleteFailed;
             saveError.setVisibility(failed ? View.VISIBLE : View.GONE);
             Error error = failed ? model.saveError() : null;
-            if (failed) saveError.setText(PetViewModel.messageFor(error, true));
+            if (failed) {
+                if (error == Error.WALK_PENDING) saveError.setText(R.string.pet_delete_walk_pending);
+                else if (deleteFailed && error == Error.SERVER) saveError.setText(R.string.pet_delete_error);
+                else saveError.setText(PetViewModel.messageFor(error, true));
+            }
             save.setText(error == Error.SIGN_IN ? R.string.pet_sign_in : R.string.pet_save);
         });
     }
