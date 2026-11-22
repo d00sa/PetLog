@@ -17,9 +17,16 @@ public final class PetProfile {
     public final BigDecimal weightKg;
     @SerializedName("adoption_date")
     public final String adoptionDate;
+    @SerializedName("profile_image_path")
+    public final String profileImagePath;
 
     public PetProfile(String id, String name, String species, String breed, String birthDate,
                       String breedSize, BigDecimal weightKg, String adoptionDate) {
+        this(id, name, species, breed, birthDate, breedSize, weightKg, adoptionDate, null);
+    }
+
+    public PetProfile(String id, String name, String species, String breed, String birthDate,
+                      String breedSize, BigDecimal weightKg, String adoptionDate, String profileImagePath) {
         this.id = id;
         this.name = name;
         this.species = species;
@@ -28,5 +35,6 @@ public final class PetProfile {
         this.breedSize = breedSize;
         this.weightKg = weightKg;
         this.adoptionDate = adoptionDate;
+        this.profileImagePath = profileImagePath;
     }
 }

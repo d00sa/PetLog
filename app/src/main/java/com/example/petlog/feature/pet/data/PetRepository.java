@@ -1,6 +1,9 @@
 package com.example.petlog.feature.pet.data;
 
 import android.content.Context;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 
 import androidx.annotation.Nullable;
@@ -15,8 +18,11 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 import okhttp3.ResponseBody;
@@ -25,30 +31,27 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 public final class PetRepository {
-    public enum Error { NETWORK, SIGN_IN, SERVER }
+    public enum Error { NETWORK, SIGN_IN, SERVER, PHOTO, CONFLICT }
+
+    private static final ExecutorService PHOTO_WRITES = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     public interface Result {
         void onSuccess(List<PetProfile> profiles);
         void onError(Error error);
     }
 
+    private final Context context;
     private final AuthRepository auth;
     private final SessionManager sessions;
 
     public PetRepository(Context context) {
+        this.context = context.getApplicationContext();
         auth = new AuthRepository(context);
         sessions = new SessionManager(context);
     }
 
     public void load(Result result) {
-        request(null, false, result);
-    }
-
-    public void save(PetProfile profile, boolean editing, Result result) {
-        request(profile, editing, result);
-    }
-
-    private void request(@Nullable PetProfile profile, boolean editing, Result result) {
         String owner = signedInOwner();
         if (owner == null) {
             result.onError(Error.SIGN_IN);
@@ -56,15 +59,7 @@ public final class PetRepository {
         }
         Call<List<PetProfile>> call;
         try {
-            PetApi api = auth.createAuthenticatedService(PetApi.class);
-            String ownerFilter = "eq." + owner;
-            if (profile == null) {
-                call = api.findMine(ownerFilter);
-            } else if (editing) {
-                call = api.update("eq." + profile.id, ownerFilter, new PetApi.ProfileFields(profile));
-            } else {
-                call = api.insert(new PetApi.NewPet(owner, profile));
-            }
+            call = auth.createAuthenticatedService(PetApi.class).findMine("eq." + owner);
         } catch (IllegalArgumentException | IllegalStateException e) {
             result.onError(Error.SERVER);
             return;
@@ -88,8 +83,7 @@ public final class PetRepository {
                 }
 
                 List<PetProfile> rows = response.body();
-                if (rows == null || (editing && rows.size() != 1)
-                        || rows.stream().anyMatch(row -> !isComplete(row))) {
+                if (rows == null || rows.stream().anyMatch(row -> !isComplete(row))) {
                     result.onError(Error.SERVER);
                 } else {
                     result.onSuccess(rows);
@@ -105,6 +99,59 @@ public final class PetRepository {
                 }
             }
         });
+    }
+
+    public void save(PetProfile profile, boolean editing, @Nullable Uri photo, @Nullable String photoId,
+                     boolean removePhoto, Result result) {
+        String owner = signedInOwner();
+        if (owner == null) {
+            result.onError(Error.SIGN_IN);
+            return;
+        }
+        PHOTO_WRITES.execute(() -> {
+            try {
+                PetApi pets = auth.createAuthenticatedService(PetApi.class);
+                PetPhotoApi storage = auth.createAuthenticatedService(PetPhotoApi.class);
+                PetProfile saved = new PetProfileWriter(context, pets, storage, owner, this::signedInOwner)
+                        .save(profile, editing, photo, photoId, removePhoto);
+                main.post(() -> {
+                    if (owner.equals(signedInOwner())) result.onSuccess(Collections.singletonList(saved));
+                    else result.onError(Error.SIGN_IN);
+                });
+            } catch (PetProfileWriter.SaveFailure failure) {
+                main.post(() -> result.onError(owner.equals(signedInOwner()) ? failure.error : Error.SIGN_IN));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                main.post(() -> result.onError(owner.equals(signedInOwner()) ? Error.SERVER : Error.SIGN_IN));
+            }
+        });
+    }
+
+    public void photoUrl(String petId, String path, Consumer<String> result) {
+        String owner = signedInOwner();
+        if (!PetProfileWriter.isPhotoPath(path, owner, petId)) {
+            result.accept(null);
+            return;
+        }
+        try {
+            auth.createAuthenticatedService(PetPhotoApi.class).sign(path, PetProfileWriter.expiration())
+                    .enqueue(new Callback<PetPhotoApi.SignedPhoto>() {
+                        @Override
+                        public void onResponse(Call<PetPhotoApi.SignedPhoto> call,
+                                               Response<PetPhotoApi.SignedPhoto> response) {
+                            try (ResponseBody ignored = response.errorBody()) {
+                                result.accept(owner.equals(signedInOwner())
+                                        ? PetProfileWriter.absoluteUrl(response.body(), path) : null);
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(Call<PetPhotoApi.SignedPhoto> call, Throwable failure) {
+                            result.accept(null);
+                        }
+                    });
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            result.accept(null);
+        }
     }
 
     public void countWalks(String petId, Instant from, Instant until, Consumer<Integer> result) {

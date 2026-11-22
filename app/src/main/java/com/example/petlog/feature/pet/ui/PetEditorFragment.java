@@ -1,12 +1,16 @@
 package com.example.petlog.feature.pet.ui;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -30,7 +34,21 @@ import java.util.UUID;
 
 public final class PetEditorFragment extends Fragment {
     private static final String PET_ID = "pet_id";
+    private static final String PHOTO_PATH = "profile_image_path";
     private String petId;
+    private String originalPhotoPath;
+    private Uri selectedPhoto;
+    private String selectedPhotoId;
+    private boolean removePhoto;
+    private Runnable renderPhoto;
+    private final ActivityResultLauncher<String[]> photoPicker = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) return;
+                selectedPhoto = uri;
+                selectedPhotoId = UUID.randomUUID().toString();
+                removePhoto = false;
+                if (renderPhoto != null) renderPhoto.run();
+            });
     private boolean editing;
     private BreedFields breed;
     private PetDateFields birth;
@@ -49,6 +67,7 @@ public final class PetEditorFragment extends Fragment {
         args.putString("size", profile.breedSize);
         args.putString("birth", profile.birthDate);
         args.putString("adoption", profile.adoptionDate);
+        args.putString(PHOTO_PATH, profile.profileImagePath);
         if (profile.weightKg != null) args.putString("weight", profile.weightKg.stripTrailingZeros().toPlainString());
         return args;
     }
@@ -62,7 +81,33 @@ public final class PetEditorFragment extends Fragment {
         if (petId == null && state != null) petId = state.getString(PET_ID);
         if (petId == null) petId = UUID.randomUUID().toString();
 
+        originalPhotoPath = editing ? args.getString(PHOTO_PATH) : null;
+        if (state != null) {
+            String selected = state.getString("selected_photo");
+            selectedPhoto = selected == null ? null : Uri.parse(selected);
+            selectedPhotoId = state.getString("selected_photo_id");
+            removePhoto = state.getBoolean("remove_photo");
+        }
+
         PetViewModel model = new ViewModelProvider(requireActivity()).get(PetViewModel.class);
+        ImageView preview = view.findViewById(R.id.petPhotoPreview);
+        TextView pickPhoto = view.findViewById(R.id.petPhotoPick);
+        View deletePhoto = view.findViewById(R.id.petPhotoRemove);
+        renderPhoto = () -> {
+            String existing = removePhoto ? null : originalPhotoPath;
+            boolean hasPhoto = selectedPhoto != null || existing != null;
+            pickPhoto.setText(hasPhoto ? R.string.pet_photo_replace : R.string.pet_photo_choose);
+            deletePhoto.setVisibility(hasPhoto ? View.VISIBLE : View.GONE);
+            PetPhotoView.show(preview, getViewLifecycleOwner(), model, petId, existing, selectedPhoto);
+        };
+        pickPhoto.setOnClickListener(button -> photoPicker.launch(new String[] {"image/*"}));
+        deletePhoto.setOnClickListener(button -> {
+            selectedPhoto = null;
+            selectedPhotoId = null;
+            removePhoto = originalPhotoPath != null;
+            renderPhoto.run();
+        });
+        renderPhoto.run();
         TextInputLayout nameField = view.findViewById(R.id.editPetNameField);
         TextInputLayout weightField = view.findViewById(R.id.editPetWeightField);
         if (editing) {
@@ -110,8 +155,8 @@ public final class PetEditorFragment extends Fragment {
                 saveError.setVisibility(View.GONE);
                 if (!name.isEmpty() && weight != null) {
                     PetProfile profile = new PetProfile(petId, name, breed.species().key, breed.name(),
-                            birthday.toString(), breed.size().key, weight, adoptionDate.toString());
-                    model.save(profile, editing);
+                            birthday.toString(), breed.size().key, weight, adoptionDate.toString(), originalPhotoPath);
+                    model.save(profile, editing, selectedPhoto, selectedPhotoId, removePhoto);
                 }
             }
         });
@@ -138,6 +183,8 @@ public final class PetEditorFragment extends Fragment {
             birth.setEnabled(!saving);
             adoption.setEnabled(!saving);
             save.setEnabled(!saving);
+            pickPhoto.setEnabled(!saving);
+            deletePhoto.setEnabled(!saving);
             cancel.setEnabled(!saving);
             view.findViewById(R.id.petSaving).setVisibility(saving ? View.VISIBLE : View.GONE);
             boolean failed = status == PetViewModel.SaveStatus.ERROR;
@@ -152,6 +199,9 @@ public final class PetEditorFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString(PET_ID, petId);
+        outState.putString("selected_photo", selectedPhoto == null ? null : selectedPhoto.toString());
+        outState.putString("selected_photo_id", selectedPhotoId);
+        outState.putBoolean("remove_photo", removePhoto);
         if (breed != null) {
             outState.putBundle("breed", breed.save());
             outState.putBundle("birth", birth.save());
@@ -161,6 +211,7 @@ public final class PetEditorFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        renderPhoto = null;
         breed = null;
         birth = null;
         adoption = null;

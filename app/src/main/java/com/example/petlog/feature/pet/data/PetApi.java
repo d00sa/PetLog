@@ -5,6 +5,7 @@ import com.google.gson.annotations.SerializedName;
 import java.math.BigDecimal;
 import java.util.List;
 
+import okhttp3.RequestBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
@@ -14,10 +15,13 @@ import retrofit2.http.PATCH;
 import retrofit2.http.Query;
 
 public interface PetApi {
-    String PROFILE_COLUMNS = "id,name,species,breed,birth_date,breed_size,weight_kg,adoption_date";
+    String PROFILE_COLUMNS = "id,name,species,breed,birth_date,breed_size,weight_kg,adoption_date,profile_image_path";
 
     @GET("rest/v1/pets?select=" + PROFILE_COLUMNS + "&order=created_at.asc,id.asc")
     Call<List<PetProfile>> findMine(@Query("owner_id") String ownerFilter);
+
+    @GET("rest/v1/pets?select=" + PROFILE_COLUMNS)
+    Call<List<PetProfile>> findOne(@Query("id") String petFilter, @Query("owner_id") String ownerFilter);
 
     // 응답을 받지 못해 재시도해도 같은 등록 ID로 행이 중복 생성되지 않습니다.
     @Headers("Prefer: resolution=ignore-duplicates,return=representation")
@@ -29,15 +33,23 @@ public interface PetApi {
     Call<List<PetProfile>> update(@Query("id") String petFilter, @Query("owner_id") String ownerFilter,
                                      @Body ProfileFields fields);
 
+    @Headers("Prefer: return=representation")
+    @PATCH("rest/v1/pets?select=" + PROFILE_COLUMNS)
+    Call<List<PetProfile>> updatePhoto(@Query("id") String petFilter, @Query("owner_id") String ownerFilter,
+                                       @Query("profile_image_path") String originalPath, @Body RequestBody fields);
+
     final class NewPet extends ProfileFields {
         final String id;
         @SerializedName("owner_id")
         final String ownerId;
+        @SerializedName("profile_image_path")
+        final String profileImagePath;
 
         NewPet(String ownerId, PetProfile profile) {
             super(profile);
             this.ownerId = ownerId;
             id = profile.id;
+            profileImagePath = profile.profileImagePath;
         }
     }
 

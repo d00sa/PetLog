@@ -30,6 +30,16 @@
     <string name="pet_breed">품종</string>
     <string name="pet_birth_date">생년월일</string>
     <string name="pet_save">저장하기</string>
+    <string name="pet_photo_choose">프로필 사진 선택</string>
+    <string name="pet_photo_replace">사진 바꾸기</string>
+    <string name="pet_photo_remove">사진 삭제</string>
+    <string name="pet_photo_preview">프로필 사진 미리보기</string>
+    <string name="pet_photo_open">프로필 사진 크게 보기</string>
+    <string name="pet_photo_full">반려동물 프로필 사진</string>
+    <string name="pet_photo_loading">사진 불러오는 중</string>
+    <string name="pet_photo_load_error">사진을 불러오지 못했어요.</string>
+    <string name="pet_photo_error">사진을 처리하지 못했어요. 다른 사진을 선택해 주세요.</string>
+    <string name="pet_photo_conflict">프로필이 이미 변경됐어요. 편집 화면을 다시 열어 확인해 주세요.</string>
     <string name="pet_cancel">취소</string>
     <string name="pet_missing_value">미입력</string>
     <string name="pet_add">+ 반려동물 추가</string>
@@ -69,6 +79,13 @@
         <item name="colorPrimary">@color/pet_accent</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSurface">@color/pet_surface</item>
+    </style>
+
+    <style name="Theme.PetLog.PhotoOverlay" parent="Theme.PetLog.Profile">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.60</item>
     </style>
 
     <style name="PetTitle">
