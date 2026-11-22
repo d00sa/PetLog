@@ -69,10 +69,12 @@ public class WalkRepository {
     static final class PetChoice {
         final String id;
         final String name;
+        final String breed;
 
-        PetChoice(String id, String name) {
+        PetChoice(String id, String name, String breed) {
             this.id = id;
             this.name = name;
+            this.breed = breed;
         }
     }
 
@@ -510,7 +512,7 @@ public class WalkRepository {
         }
     }
 
-    List<String> getRecordPetNames(JsonObject detail) {
+    List<String> getRecordPetNames(JsonObject detail, String petId) {
         List<String> names = new ArrayList<>();
         if (detail == null) return names;
 
@@ -519,7 +521,11 @@ public class WalkRepository {
 
         for (JsonElement participant : links.getAsJsonArray()) {
             if (!participant.isJsonObject()) continue;
-            String name = readPetName(participant.getAsJsonObject().get("pet"));
+            JsonObject link = participant.getAsJsonObject();
+            JsonElement linkedId = link.get("pet_id");
+            if (petId != null && (linkedId == null || !linkedId.isJsonPrimitive()
+                    || !petId.equals(linkedId.getAsString()))) continue;
+            String name = readPetName(link.get("pet"));
             if (name != null) names.add(name);
         }
         return names;
@@ -674,7 +680,9 @@ public class WalkRepository {
         for (JsonObject pet : pets) {
             if (pet != null && pet.has("id") && !pet.get("id").isJsonNull()
                     && pet.has("name") && !pet.get("name").isJsonNull()) {
-                choices.add(new PetChoice(pet.get("id").getAsString(), pet.get("name").getAsString()));
+                String breed = pet.has("breed") && !pet.get("breed").isJsonNull()
+                        ? pet.get("breed").getAsString().trim() : "";
+                choices.add(new PetChoice(pet.get("id").getAsString(), pet.get("name").getAsString(), breed));
             }
         }
         return choices;

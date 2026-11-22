@@ -71,9 +71,11 @@ public class WalkViewModel extends ViewModel {
     // Repository의 경로 조회 결과를 Fragment가 관찰하도록 제공
     public LiveData<JsonObject> getSelectedRecordRoute() {return _repository.getSelectedRecordRoute();}
 
-    List<String> getRecordPetNames(JsonObject detail) {
-        return _repository.getRecordPetNames(detail);
+    List<String> getRecordPetNames(JsonObject detail, String petId) {
+        return _repository.getRecordPetNames(detail, petId);
     }
+    List<String> getActivePetIds() {return _repository.getActivePetIds();}
+
     void loadWalkPetChoices(Context context,
                             java.util.function.Consumer<List<WalkRepository.PetChoice>> result,
                             Runnable failure) {

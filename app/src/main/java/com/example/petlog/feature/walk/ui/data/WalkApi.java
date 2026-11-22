@@ -24,7 +24,7 @@ public interface WalkApi {
 
     // 해당 사용자가 소유한 반려견의 ID와 이름을 조회
     // ownerFilter에는 "eq.사용자UUID" 형식으로 전달
-    @GET("rest/v1/pets?select=id,name&order=created_at.asc")
+    @GET("rest/v1/pets?select=id,name,breed&order=created_at.asc")
     Call<List<JsonObject>> getPets(
             @Query("owner_id") String ownerFilter
     );

@@ -1,56 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="24dp"
+    android:background="#FFF8F6">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        >
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/walk_pet_selection_badge"
+            android:textColor="#944A00"
+            android:textStyle="bold" />
+        <ImageButton
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:id="@+id/walk_pet_selection_cancel"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/walk_delete_cancel"
+            android:src="@drawable/diary_ic_close"
+            app:tint="#795A49" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:accessibilityHeading="true"
         android:text="@string/walk_pet_selection_title"
+        android:textColor="#382F2D"
         android:textSize="22sp"
         android:textStyle="bold" />
 
-    <!-- 반려견 목록이 길어도 버튼에 접근할 수 있도록 목록만 스크롤한다. -->
-    <ScrollView
+    <TextView
         android:layout_width="match_parent"
-        android:layout_height="200dp"
-        android:layout_marginTop="12dp">
-
-        <LinearLayout
-            android:id="@+id/walk_pet_selection_list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </ScrollView>
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/walk_pet_selection_prompt"
+        android:textColor="#795A49" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:orientation="horizontal">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/walk_pet_selection_start"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp">
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
+            android:id="@+id/walk_pet_selection_total"
             android:layout_weight="1"
-            android:minHeight="48dp"
-            android:enabled="false"
-            android:text="@string/walk_start_action"
-            android:textAllCaps="false" />
-
+            android:textColor="#382F2D"
+            android:textStyle="bold" />
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/walk_pet_selection_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:id="@+id/walk_pet_selection_all"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
             style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="@string/walk_delete_cancel"
-            android:textAllCaps="false" />
+            android:enabled="false"
+            android:text="@string/walk_pet_selection_all"
+            android:textColor="@color/walk_action_text" />
     </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="200dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/walk_pet_selection_list"
+            android:orientation="vertical" />
+    </androidx.core.widget.NestedScrollView>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:id="@+id/walk_pet_selection_count"
+        android:layout_marginTop="12dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="#795A49" />
+
+    <com.google.android.material.button.MaterialButton
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:id="@+id/walk_pet_selection_start"
+        android:minHeight="48dp"
+        android:textAllCaps="false"
+        android:layout_marginTop="8dp"
+        android:enabled="false"
+        android:text="@string/walk_start_action"
+        android:textColor="@color/walk_action_text"
+        app:backgroundTint="@color/walk_action_background"
+        app:cornerRadius="18dp" />
 </LinearLayout>
