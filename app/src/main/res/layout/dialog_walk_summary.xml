@@ -1,115 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 산책 완료 정보와 저장 버튼을 배치할 저장창의 기본 틀 -->
-<LinearLayout
+<androidx.core.widget.NestedScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:background="#FFF8F6">
-
-    <!-- 저장창의 제목 -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/walk_summary_title"
-        android:textColor="#382F2D"
-        android:textSize="22sp"
-        android:textStyle="bold" />
-
-    <!-- Fragment에서 실제 산책 시작·종료 시각을 넣을 영역 -->
-    <TextView
-        android:id="@+id/walk_summary_times_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:lineSpacingExtra="6dp"
-        android:textColor="#5C524F"
-        android:textSize="14sp" />
-
-    <FrameLayout
-        android:id="@+id/walk_summary_map_container"
-        android:layout_width="match_parent"
-        android:layout_height="160dp"
-        android:layout_marginTop="12dp"
-        android:visibility="gone" />
-
-    <!-- Fragment에서 최종 산책 시간을 넣을 영역 -->
-    <TextView
-        android:id="@+id/walk_summary_duration_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:background="#FFF0ED"
-        android:gravity="center"
-        android:padding="16dp"
-        android:textColor="#944A00"
-        android:textSize="24sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/walk_summary_distance_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center"
-        android:textColor="#5C524F" />
-
-    <TextView
-        android:id="@+id/walk_summary_pets_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:accessibilityHeading="true"
-        android:textColor="#382F2D"
-        android:textStyle="bold" />
-
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/walk_summary_pets_list"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:visibility="gone"
-        app:tabMode="scrollable" />
-
-    <TextView
-        android:id="@+id/walk_summary_pet_metrics"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="@string/walk_summary_pet_metrics_pending"
-        android:textColor="#5C524F"
-        android:visibility="gone" />
-
-    <!-- 저장 여부를 선택하는 버튼을 가로로 배치 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:orientation="horizontal">
-
-        <!-- 기존 산책 화면과 같은 색상으로 저장 버튼 표시 -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/walk_summary_save_button"
-            android:layout_width="0dp"
+    android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="#FFF8F6" android:orientation="vertical" android:padding="24dp">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical" android:background="@drawable/pet_badge"
+                android:paddingHorizontal="10dp" android:paddingVertical="4dp"
+                android:text="@string/walk_summary_complete_badge" android:textColor="#944A00" />
+            <ImageButton android:id="@+id/walk_summary_close_button" android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_gravity="end" android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/walk_summary_close" android:src="@drawable/diary_ic_close"
+                app:tint="#5C524F" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_heading" android:accessibilityHeading="true" android:text="@string/walk_summary_title" android:textColor="#382F2D" android:textSize="22sp" android:textStyle="bold" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_times_text" android:layout_marginTop="6dp" android:textColor="#5C524F" android:textSize="12sp" />
+            </LinearLayout>
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"
+                android:background="@drawable/pet_avatar" android:padding="10dp" android:src="@drawable/ic_pet"
+                android:importantForAccessibility="no" app:tint="#944A00" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/walk_summary_map_container" android:layout_width="match_parent" android:layout_height="184dp"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_walk_secondary"
+            android:clipToOutline="true" android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal"><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/bg_walk_time" android:orientation="vertical" android:padding="12dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk_clock" android:drawablePadding="6dp" android:text="@string/walk_duration_label" android:textColor="#5C524F" android:textSize="13sp" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_duration_text" android:layout_marginTop="4dp"  android:textColor="#382F2D" android:textSize="28sp" android:textStyle="bold" />
+</LinearLayout><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"  android:background="@drawable/bg_walk_distance" android:orientation="vertical" android:padding="12dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk_ruler" android:drawablePadding="6dp" android:text="@string/walk_live_distance_label" android:textColor="#5C524F" android:textSize="13sp" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_distance_text" android:layout_marginTop="4dp"  android:textColor="#A65627" android:textSize="28sp" android:textStyle="bold" />
+</LinearLayout></LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="8dp"
-            android:minHeight="48dp"
-            android:text="@string/walk_summary_save"
-            android:textColor="@color/walk_action_text"
-            app:backgroundTint="@color/walk_action_background" />
-
-        <!-- 임시 산책 기록을 버리는 버튼 -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/walk_summary_discard_button"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:text="@string/walk_summary_pet_activity"
+                android:textColor="#382F2D"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/walk_summary_pets_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#795A49"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/walk_summary_pets_list"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="@string/walk_summary_discard"
-            android:textColor="#5C524F" />
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_walk_summary_tab_track"
+            android:visibility="gone"
+            app:tabGravity="center"
+            app:tabBackground="@drawable/bg_walk_summary_tab"
+            app:tabIndicatorColor="@android:color/transparent"
+            app:tabMode="auto"
+            app:tabSelectedTextColor="#623B29"
+            app:tabTextColor="#795A49" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal"><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/bg_walk_secondary" android:orientation="vertical" android:padding="12dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk_flame" android:drawablePadding="6dp" android:text="@string/walk_calories_label" android:textColor="#5C524F" android:textSize="13sp" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_calories_text" android:layout_marginTop="4dp" android:text="@string/walk_summary_unmeasured" android:textColor="#382F2D" android:textSize="18sp" android:textStyle="bold" />
+</LinearLayout><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"  android:background="@drawable/bg_walk_secondary" android:orientation="vertical" android:padding="12dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk" android:drawablePadding="6dp" android:text="@string/walk_steps_label" android:textColor="#5C524F" android:textSize="13sp" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_steps_text" android:layout_marginTop="4dp" android:text="@string/walk_summary_unmeasured" android:textColor="#382F2D" android:textSize="18sp" android:textStyle="bold" />
+</LinearLayout></LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_status" android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite" android:textColor="#944A00" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/walk_summary_save_button" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="54dp"
+            android:text="@string/walk_summary_save_action" android:textColor="@color/walk_action_text"
+            app:backgroundTint="@color/walk_action_background" app:cornerRadius="18dp"
+            app:icon="@drawable/ic_walk_finish" app:iconGravity="textStart" app:iconTint="@color/walk_action_text" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/walk_summary_discard_button" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:text="@string/walk_summary_discard" android:textColor="#5C524F" />
     </LinearLayout>
-
-</LinearLayout>
+</androidx.core.widget.NestedScrollView>

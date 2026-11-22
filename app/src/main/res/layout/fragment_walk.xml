@@ -40,35 +40,62 @@
                     android:padding="16dp">
 
                     <ImageView
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
                         android:layout_marginEnd="12dp"
+                        android:background="@drawable/pet_avatar"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_walk"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_pet"
                         app:tint="#944A00" />
 
-                    <LinearLayout
+                    <androidx.constraintlayout.widget.ConstraintLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_weight="1">
 
                         <TextView
-                            android:layout_width="match_parent"
+                            android:id="@+id/walk_banner_name"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/walk_together_title"
                             android:textColor="#382F2D"
                             android:textSize="17sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            app:layout_constrainedWidth="true"
+                            app:layout_constraintEnd_toStartOf="@id/walk_banner_breed"
+                            app:layout_constraintHorizontal_chainStyle="packed"
+                            app:layout_constraintHorizontal_bias="0"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
 
                         <TextView
-                            android:layout_width="match_parent"
+                            android:id="@+id/walk_banner_breed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/pet_badge"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:textColor="#5C524F"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            app:layout_constrainedWidth="true"
+                            app:layout_constraintBaseline_toBaselineOf="@id/walk_banner_name"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toEndOf="@id/walk_banner_name" />
+
+                        <TextView
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:text="@string/walk_together_subtitle"
                             android:textColor="#944A00"
-                            android:textSize="12sp" />
-                    </LinearLayout>
+                            android:textSize="12sp"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toBottomOf="@id/walk_banner_name" />
+                    </androidx.constraintlayout.widget.ConstraintLayout>
 
                     <ImageView
                         android:id="@+id/walk_battery_icon"
@@ -188,8 +215,8 @@
                         android:layout_columnWeight="1"
                         android:layout_gravity="fill"
                         android:layout_margin="6dp"
-                        android:background="#FFF0ED"
-                        android:gravity="center"
+                        android:background="@drawable/bg_walk_time"
+                        android:gravity="start|center_vertical"
                         android:orientation="vertical"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="8dp">
@@ -198,6 +225,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/walk_duration_label"
+                            android:drawableStart="@drawable/ic_walk_clock"
+                            android:drawablePadding="4dp"
                             android:textColor="#5C524F"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -206,7 +235,7 @@
                             android:id="@+id/walk_elapsed_time_text"
                             android:layout_width="match_parent"
                             android:layout_height="40dp"
-                            android:autoSizeMaxTextSize="28sp"
+                            android:autoSizeMaxTextSize="30sp"
                             android:autoSizeMinTextSize="16sp"
                             android:autoSizeStepGranularity="1sp"
                             android:autoSizeTextType="uniform"
@@ -216,7 +245,7 @@
                             android:maxLines="1"
                             android:text="@string/walk_duration_initial"
                             android:textColor="#382F2D"
-                            android:textSize="28sp"
+                            android:textSize="30sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -226,8 +255,8 @@
                         android:layout_columnWeight="1"
                         android:layout_gravity="fill"
                         android:layout_margin="6dp"
-                        android:background="#FFF0ED"
-                        android:gravity="center"
+                        android:background="@drawable/bg_walk_distance"
+                        android:gravity="start|center_vertical"
                         android:orientation="vertical"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="8dp">
@@ -235,20 +264,26 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/walk_distance_label"
+                            android:text="@string/walk_live_distance_label"
+                            android:drawableStart="@drawable/ic_walk_ruler"
+                            android:drawablePadding="4dp"
                             android:textColor="#5C524F"
                             android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/walk_distance_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center"
-                            android:minHeight="40dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:autoSizeTextType="uniform"
+                            android:autoSizeMinTextSize="16sp"
+                            android:autoSizeMaxTextSize="30sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:maxLines="1"
+                            android:gravity="start|center_vertical"
                             android:text="@string/walk_metric_placeholder"
-                            android:textColor="#000000"
-                            android:textSize="28sp"
+                            android:textColor="#A65627"
+                            android:textSize="30sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -258,28 +293,44 @@
                         android:layout_columnWeight="1"
                         android:layout_gravity="fill"
                         android:layout_margin="6dp"
-                        android:background="#FAEAE7"
-                        android:gravity="center"
-                        android:orientation="vertical"
+                        android:background="@drawable/bg_walk_secondary"
+                        android:gravity="start|center_vertical"
+                        android:orientation="horizontal"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="8dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/walk_calories_label"
-                            android:textColor="#5C524F"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/bg_walk_flame_badge"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_walk_flame" />
 
-                        <TextView
-                            android:id="@+id/walk_calories_text"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/walk_metric_placeholder"
-                            android:textColor="#382F2D"
-                            android:textSize="20sp"
-                            android:textStyle="bold" />
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/walk_calories_label"
+                                android:textColor="#5C524F"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/walk_calories_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/walk_metric_placeholder"
+                                android:textColor="#382F2D"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
 
                     <LinearLayout
@@ -288,95 +339,151 @@
                         android:layout_columnWeight="1"
                         android:layout_gravity="fill"
                         android:layout_margin="6dp"
-                        android:background="#FAEAE7"
-                        android:gravity="center"
-                        android:orientation="vertical"
+                        android:background="@drawable/bg_walk_secondary"
+                        android:gravity="start|center_vertical"
+                        android:orientation="horizontal"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="8dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/walk_steps_label"
-                            android:textColor="#5C524F"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/bg_walk_steps_badge"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_walk" />
 
-                        <TextView
-                            android:id="@+id/walk_step_count_text"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="@string/walk_metric_placeholder"
-                            android:textColor="#382F2D"
-                            android:textSize="20sp"
-                            android:textStyle="bold" />
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/walk_steps_label"
+                                android:textColor="#5C524F"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/walk_step_count_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/walk_metric_placeholder"
+                                android:textColor="#382F2D"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
                 </GridLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 저장된 산책 기록 목록의 제목 -->
-            <LinearLayout
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/walk_saved_records_title"
-                    android:textColor="#382F2D"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/walk_records_toggle"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:minWidth="48dp"
-                    android:padding="0dp"
-                    android:text="+"
-                    android:textSize="22sp"
-                    android:contentDescription="@string/walk_records_expand" />
-            </LinearLayout>
-
-            <HorizontalScrollView
-                android:id="@+id/walk_records_filters"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none"
-                android:visibility="gone">
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/walk_records_filter_group"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleLine="true"
-                    app:singleSelection="true" />
-            </HorizontalScrollView>
-
-            <TextView
-                android:id="@+id/walk_records_loading"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/walk_records_loading"
-                android:visibility="gone" />
-
-            <!-- The parent scrolls the map, statistics, and the bounded record list together. -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/walk_records_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone"
                 android:layout_marginBottom="12dp"
-                android:nestedScrollingEnabled="false"
-                android:clipToPadding="false"
-                android:paddingBottom="8dp"
-                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#EFE0D7"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/walk_saved_records_title"
+                            android:textColor="#382F2D"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/walk_records_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/pet_badge"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:textColor="#795A49"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/walk_records_toggle"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:minWidth="48dp"
+                            android:padding="0dp"
+                            android:text="+"
+                            android:textSize="22sp"
+                            android:textColor="#944A00"
+                            app:backgroundTint="#F8EDE6"
+                            app:cornerRadius="12dp"
+                            android:contentDescription="@string/walk_records_expand" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#EFE0D7" />
+
+                    <HorizontalScrollView
+                        android:id="@+id/walk_records_filters"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:visibility="gone">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/walk_records_filter_group"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:selectionRequired="true"
+                            app:singleLine="true"
+                            app:singleSelection="true" />
+                    </HorizontalScrollView>
+
+                    <TextView
+                        android:id="@+id/walk_records_loading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/walk_records_loading"
+                        android:visibility="gone" />
+
+                    <!-- The parent scrolls the map, statistics, and the bounded record list together. -->
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/walk_records_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:layout_marginBottom="12dp"
+                        android:nestedScrollingEnabled="false"
+                        android:clipToPadding="false"
+                        android:paddingBottom="8dp"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
@@ -404,7 +511,12 @@
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@color/walk_action_background"
-            app:cornerRadius="28dp" />
+            app:cornerRadius="28dp"
+            app:icon="@drawable/ic_walk"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/walk_action_text" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/walk_stop_button"
@@ -423,6 +535,11 @@
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@color/walk_action_background"
-            app:cornerRadius="28dp" />
+            app:cornerRadius="28dp"
+            app:icon="@drawable/ic_walk_finish"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/walk_action_text" />
     </LinearLayout>
 </LinearLayout>

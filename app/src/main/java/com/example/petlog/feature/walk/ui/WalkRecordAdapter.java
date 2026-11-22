@@ -4,8 +4,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import android.view.LayoutInflater;
-import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -15,10 +13,11 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
+import java.util.Locale;
 
 // RecyclerView에 항목을 생성하고 데이터를 연결하는 Adapter
 public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.WalkViewHolder> {
@@ -26,8 +25,6 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
     static class WalkViewHolder extends RecyclerView.ViewHolder {
         final TextView dateText;
         final TextView durationText;
-        // 기록 한 건의 이동 거리를 표시할 TextView
-        final TextView distanceText;
 
         // itemView는 item_walk_record.xml로 만든 한 줄의 화면
         WalkViewHolder(View itemView) {
@@ -37,8 +34,6 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
             dateText = itemView.findViewById(R.id.walk_record_date_text);
             // 산책 시간을 표시할 TextView
             durationText = itemView.findViewById(R.id.walk_record_duration_text);
-            //이동 거리을 표시할 TextView
-            distanceText = itemView.findViewById(R.id.walk_record_distance_text);
         }
     }
 
@@ -88,7 +83,7 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
         // 항목 화면은 재사용되므로 이전 내용을 비워둠
         holder.dateText.setText("");
         holder.durationText.setText("");
-        holder.distanceText.setText("");
+        String distance = "";
 
         // 거리 값이 있는 숫자 데이터일 때만 표시
         if (record != null &&
@@ -104,15 +99,16 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
                     && meters >= 0.0) {
 
                 // DB의 미터 단위를 화면 표시용 km로 변환
-                holder.distanceText.setText(String.format(
-                        java.util.Locale.getDefault(),
-                        "이동 거리: %.2f km",
+                distance = String.format(
+                        Locale.getDefault(),
+                        "%.2f km",
                         meters / 1000.0
-                ));
+                );
             }
         }
 
 
+        holder.durationText.setText(distance);
         // 시작 시각이 없으면 날짜를 표시하지 않음
         if (record == null ||
            !record.has("started_at") ||
@@ -129,10 +125,7 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
             Date startedDate = Date.from(OffsetDateTime.parse(startedAt).toInstant());
 
             // 기기에 설정된 시간대와 날짜·시간 형식으로 표시
-            DateFormat formatter = DateFormat.getDateTimeInstance(
-                    DateFormat.SHORT,
-                    DateFormat.SHORT
-            );
+            SimpleDateFormat formatter = new SimpleDateFormat("MM.dd", Locale.getDefault());
 
             holder.dateText.setText(formatter.format(startedDate));
 
@@ -170,18 +163,16 @@ public class WalkRecordAdapter extends RecyclerView.Adapter<WalkRecordAdapter.Wa
             long seconds = totalSeconds % 60;
 
             // 계산한 시간을 화면에 표시
-            holder.durationText.setText(String.format(
-                    java.util.Locale.getDefault(),
-                    "산책 시간: %02d:%02d:%02d",
-                    hours,
-                    minutes,
-                    seconds
-            ));
+            String duration = hours == 0
+                    ? holder.itemView.getContext().getString(R.string.walk_record_list_minutes, minutes, seconds)
+                    : String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds);
+            holder.durationText.setText(distance.isEmpty() ? duration
+                    : holder.itemView.getContext().getString(R.string.walk_record_list_metrics, duration, distance));
 
         } catch (DateTimeParseException | IllegalStateException
                  | UnsupportedOperationException | NumberFormatException error) {
             // 시간 데이터가 잘못된 경우 산책 시간은 표시하지 않음
-            holder.durationText.setText("");
+            holder.durationText.setText(distance);
         }
     }
 

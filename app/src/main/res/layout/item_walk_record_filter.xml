@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.chip.Chip
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.Material3.Chip.Filter"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:checkable="true"
+    android:ellipsize="end"
+    android:maxWidth="200dp"
+    android:singleLine="true"
+    android:textColor="#624534"
+    app:chipBackgroundColor="@color/walk_record_filter_background"
+    app:chipCornerRadius="18dp"
+    app:chipMinHeight="36dp"
+    app:chipStrokeColor="#E8CDBD"
+    app:chipStrokeWidth="1dp" />

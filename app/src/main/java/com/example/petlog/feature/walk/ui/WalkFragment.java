@@ -179,12 +179,10 @@ public class WalkFragment extends Fragment {
             long minutes = (totalSeconds % 3600) / 60;
             long seconds = totalSeconds % 60;
 
-            // 시:분:초 형식으로 표시
-            _elapsedTimeText.setText(String.format(
-                    Locale.getDefault(),
-                    "%02d:%02d:%02d",
-                    hours, minutes, seconds
-            ));
+            Locale locale = Locale.getDefault();
+            _elapsedTimeText.setText(hours == 0
+                    ? String.format(locale, "%02d:%02d", minutes, seconds)
+                    : String.format(locale, "%02d:%02d:%02d", hours, minutes, seconds));
 
             //1초 뒤에 이 작업을 다시 실행
             _timeHandler.postDelayed(this, 1000L);
@@ -192,8 +190,8 @@ public class WalkFragment extends Fragment {
     };
 
     // 화면이 제거될 때 선택 창도 정리하기 위해 보관
-    private AlertDialog _summaryDialog;
-    private AlertDialog _walkPetSelectionDialog;
+    private com.google.android.material.bottomsheet.BottomSheetDialog _summaryDialog;
+    private com.google.android.material.bottomsheet.BottomSheetDialog _walkPetSelectionDialog;
 
     /****************************************************** Life Cycle ******************************************************/
     @Override
@@ -370,6 +368,7 @@ public class WalkFragment extends Fragment {
     }
 
     private void setupWalkControls(View view) {
+        bannerPets = java.util.Collections.emptyList();
         _elapsedTimeText = view.findViewById(R.id.walk_elapsed_time_text);
         Button startButton = view.findViewById(R.id.walk_start_button);
         Button stopButton = view.findViewById(R.id.walk_stop_button);
@@ -387,11 +386,14 @@ public class WalkFragment extends Fragment {
         status.setText(R.string.walk_pet_selection_loading);
         list.addView(status);
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
-                .setBackground(AppCompatResources.getDrawable(requireContext(), R.drawable.bg_walk_summary))
-                .setView(selection)
-                .show();
+        com.google.android.material.bottomsheet.BottomSheetDialog dialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(requireContext());
+        dialog.setContentView(selection);
+        dialog.getBehavior().setState(
+                com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         _walkPetSelectionDialog = dialog;
+        dialog.setOnDismissListener(d -> _walkPetSelectionDialog = null);
+        dialog.show();
         selection.findViewById(R.id.walk_pet_selection_cancel).setOnClickListener(v -> dialog.dismiss());
 
         Set<String> selectedPetIds = new LinkedHashSet<>();
@@ -401,26 +403,52 @@ public class WalkFragment extends Fragment {
                 dialog.dismiss();
             }
         });
-        int touchTargetPx = Math.round(48 * getResources().getDisplayMetrics().density);
+        TextView totalText = selection.findViewById(R.id.walk_pet_selection_total);
+        TextView countText = selection.findViewById(R.id.walk_pet_selection_count);
+        Button selectAllButton = selection.findViewById(R.id.walk_pet_selection_all);
+        countText.setText(R.string.walk_pet_selection_minimum);
         _viewModel.loadWalkPetChoices(requireContext(), pets -> {
             if (!dialog.isShowing()) return;
+            bannerPets = pets;
+            totalText.setText(getString(R.string.walk_pet_selection_total, pets.size()));
             if (pets.isEmpty()) {
                 status.setText(R.string.walk_pet_selection_empty);
                 return;
             }
             list.removeView(status);
+            List<MaterialCheckBox> choices = new ArrayList<>();
             for (WalkRepository.PetChoice pet : pets) {
-                MaterialCheckBox checkBox = new MaterialCheckBox(list.getContext());
-                checkBox.setText(pet.name);
-                checkBox.setMinHeight(touchTargetPx);
+                View choice = getLayoutInflater().inflate(R.layout.item_walk_pet_choice, list, false);
+                TextView name = choice.findViewById(R.id.walk_pet_selection_name);
+                TextView breed = choice.findViewById(R.id.walk_pet_selection_breed);
+                name.setText(pet.name);
+                breed.setText(pet.breed);
+                breed.setVisibility(pet.breed.isEmpty() ? View.GONE : View.VISIBLE);
+                MaterialCheckBox checkBox = choice.findViewById(R.id.walk_pet_selection_check);
+                checkBox.setContentDescription(getString(R.string.walk_pet_selection_check_description, pet.name));
+                choice.setOnClickListener(v -> checkBox.toggle());
                 checkBox.setOnCheckedChangeListener((button, checked) -> {
                     // 이름이 같은 반려견도 ID로 구분한다.
                     if (checked) selectedPetIds.add(pet.id);
                     else selectedPetIds.remove(pet.id);
-                    startButton.setEnabled(!selectedPetIds.isEmpty());
+                    choice.setSelected(checked);
+                    int count = selectedPetIds.size();
+                    startButton.setEnabled(count > 0);
+                    startButton.setText(count == 0 ? getString(R.string.walk_start_action)
+                            : getString(R.string.walk_pet_selection_start_count, count));
+                    countText.setText(count == 0 ? getString(R.string.walk_pet_selection_minimum)
+                            : getString(R.string.walk_pet_selection_selected_count, count));
+                    selectAllButton.setText(count == pets.size() ? R.string.walk_pet_selection_clear
+                            : R.string.walk_pet_selection_all);
                 });
-                list.addView(checkBox);
+                choices.add(checkBox);
+                list.addView(choice);
             }
+            selectAllButton.setEnabled(true);
+            selectAllButton.setOnClickListener(v -> {
+                boolean selectAll = selectedPetIds.size() < choices.size();
+                for (MaterialCheckBox choice : choices) choice.setChecked(selectAll);
+            });
         }, () -> {
             if (dialog.isShowing()) status.setText(R.string.walk_pet_selection_error);
         });
@@ -490,6 +518,33 @@ public class WalkFragment extends Fragment {
     }
 
     // 현재 산책의 버튼 상태·거리·경로를 관찰
+    private List<WalkRepository.PetChoice> bannerPets = java.util.Collections.emptyList();
+
+    private void renderPetBanner(View view) {
+        List<String> activeIds = _viewModel.getActivePetIds();
+        WalkRepository.PetChoice displayed = null;
+        if (activeIds.isEmpty() && !bannerPets.isEmpty()) {
+            displayed = bannerPets.get(0);
+        } else if (!activeIds.isEmpty()) {
+            for (WalkRepository.PetChoice pet : bannerPets) {
+                if (activeIds.get(0).equals(pet.id)) {
+                    displayed = pet;
+                    break;
+                }
+            }
+        }
+
+        TextView name = view.findViewById(R.id.walk_banner_name);
+        TextView breed = view.findViewById(R.id.walk_banner_breed);
+        name.setText(displayed == null ? getString(R.string.walk_together_title)
+                : activeIds.size() > 1
+                    ? getString(R.string.walk_banner_multiple_pets, displayed.name, activeIds.size() - 1)
+                    : displayed.name);
+        String breedLabel = displayed == null ? "" : displayed.breed;
+        breed.setText(breedLabel);
+        breed.setVisibility(breedLabel.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     private void observeWalkingState(View view) {
         Button startButton = view.findViewById(R.id.walk_start_button);
         Button stopButton = view.findViewById(R.id.walk_stop_button);
@@ -502,6 +557,7 @@ public class WalkFragment extends Fragment {
             startButton.setEnabled(!isWalking);
             // 산책 중일 때만 종료 버튼 활성화
             stopButton.setEnabled(isWalking);
+            renderPetBanner(view);
         });
 
         // 산책 화면에서 이동 거리를 표시할 TextView를 찾음
@@ -516,11 +572,15 @@ public class WalkFragment extends Fragment {
             double kilometers = distance / 1000.0;
 
             // 소수점 두 자리까지 표시, 예: 1.25 km
-            distanceText.setText(String.format(
+            String label = String.format(
                     Locale.getDefault(),
                     "%.2f km",
                     kilometers
-            ));
+            );
+            android.text.SpannableString styledLabel = new android.text.SpannableString(label);
+            styledLabel.setSpan(new android.text.style.RelativeSizeSpan(14f / 30f),
+                    label.length() - 2, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            distanceText.setText(styledLabel);
         });
 
         // 좌표 목록이 변경되면 실행
@@ -542,7 +602,7 @@ public class WalkFragment extends Fragment {
         // 저장창 XML을 실제 화면 객체로 생성
         View summaryView = getLayoutInflater().inflate(R.layout.dialog_walk_summary, null, false);
         TextView distanceText = summaryView.findViewById(R.id.walk_summary_distance_text);
-        distanceText.setText(getString(R.string.walk_summary_distance, record.getDistanceMeters() / 1000.0));
+        distanceText.setText(getString(R.string.walk_summary_distance_value, record.getDistanceMeters() / 1000.0));
         // 시작·종료 시각을 기기 설정에 맞는 날짜·시간 문자열로 변경
         DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
 
@@ -571,19 +631,17 @@ public class WalkFragment extends Fragment {
         ));
 
         // 제목과 내용, 버튼이 들어 있는 새 레이아웃으로 창을 표시
-        _summaryDialog = new MaterialAlertDialogBuilder(requireContext())
-                // 둥근 모서리가 적용된 배경을 다이얼로그에 사용
-                .setBackground(AppCompatResources.getDrawable(
-                        requireContext(),
-                        R.drawable.bg_walk_summary
-                ))
-                .setView(summaryView)
-                .setCancelable(false)
-                .show();
+        _summaryDialog = new com.google.android.material.bottomsheet.BottomSheetDialog(requireContext());
+        _summaryDialog.setContentView(summaryView);
+        _summaryDialog.setCancelable(false);
+        _summaryDialog.getBehavior().setDraggable(false);
+        _summaryDialog.getBehavior().setState(
+                com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        _summaryDialog.show();
 
-        bindSummaryPets(_summaryDialog, summaryView.findViewById(R.id.walk_summary_pets_text),
+        bindSummaryPets(_summaryDialog, summaryView.findViewById(R.id.walk_summary_heading),
+                summaryView.findViewById(R.id.walk_summary_pets_text),
                 summaryView.findViewById(R.id.walk_summary_pets_list),
-                summaryView.findViewById(R.id.walk_summary_pet_metrics),
                 record.getPetIds());
         bindSummaryMap(_summaryDialog, summaryView.findViewById(R.id.walk_summary_map_container),
                 record.getRoute());
@@ -605,6 +663,12 @@ public class WalkFragment extends Fragment {
             _summaryDialog.dismiss();
             _summaryDialog = null;
         });
+        summaryView.findViewById(R.id.walk_summary_close_button).setOnClickListener(v ->
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setMessage(R.string.walk_summary_confirm_discard)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.walk_summary_discard, (dialog, which) -> discardButton.performClick())
+                        .show());
 
         // 화면을 다시 만든 경우에도 현재 저장 상태를 반영
         renderSaveState(_viewModel.getSaveState().getValue());
@@ -643,6 +707,9 @@ public class WalkFragment extends Fragment {
                 );
 
                 startedText = timeFormat.format(startedDate);
+                TextView heading = recordView.findViewById(R.id.walk_record_heading);
+                heading.setText(new java.text.SimpleDateFormat(
+                        getString(R.string.walk_record_heading_pattern), Locale.getDefault()).format(startedDate));
             }
         } catch (DateTimeParseException
                  | IllegalStateException | UnsupportedOperationException error) {
@@ -748,12 +815,7 @@ public class WalkFragment extends Fragment {
                     && !Double.isInfinite(meters)
                     && meters >= 0.0) {
 
-                // XML 제목에 km 단위가 있으므로 숫자만 표시
-                disText.setText(String.format(
-                        Locale.getDefault(),
-                        "%.2f",
-                        meters / 1000.0
-                ));
+                disText.setText(getString(R.string.walk_summary_distance_value, meters / 1000.0));
             }
         }
     }
@@ -781,7 +843,7 @@ public class WalkFragment extends Fragment {
         bindRecordTimes(recordView, record);
         bindRecordDuration(recordView, record);
         bindRecordDistance(recordView, record);
-        showRecordMapDialog(recordView, recordId);
+        showRecordMapDialog(recordView, recordId, recordFilterPetId);
     }
 
     // 기록용 지도에 화면 생명주기를 전달
@@ -824,7 +886,7 @@ public class WalkFragment extends Fragment {
     }
 
     // 지도 준비 순서와 기록 ID를 확인하고 과거 경로를 관찰
-    private Observer<JsonObject> observeRecordRoute(String recordId, View recordView,
+    private Observer<JsonObject> observeRecordRoute(String recordId, String petId, View recordView,
                                                     MapView recordMapView, boolean[] mapDestroyed) {
         // 지도 초기화가 완료되면 실행
         recordMapView.getMapAsync(map -> {
@@ -851,7 +913,7 @@ public class WalkFragment extends Fragment {
                 return;
             }
 
-            bindRecordPets(recordView, _viewModel.getRecordPetNames(result));
+            bindRecordPets(recordView, _viewModel.getRecordPetNames(result, petId));
 
             // 경로가 먼저 도착해도 지도 준비가 끝난 뒤 그리도록 요청
             recordMapView.getMapAsync(map -> {
@@ -877,20 +939,26 @@ public class WalkFragment extends Fragment {
     private void bindRecordPets(View recordView, List<String> names) {
         TextView status = recordView.findViewById(R.id.walk_record_pets_status);
         TabLayout tabs = recordView.findViewById(R.id.walk_record_pet_tabs);
-        View metrics = recordView.findViewById(R.id.walk_record_pet_metrics);
+        TextView count = recordView.findViewById(R.id.walk_record_pets_count);
+        TextView companions = recordView.findViewById(R.id.walk_record_companions);
         tabs.removeAllTabs();
         for (String name : names) {
             tabs.addTab(tabs.newTab().setText(name));
         }
         boolean hasNames = !names.isEmpty();
-        status.setText(hasNames ? R.string.walk_summary_pets_title : R.string.walk_record_pets_unavailable);
+        status.setText(R.string.walk_record_pets_unavailable);
+        status.setVisibility(hasNames ? View.GONE : View.VISIBLE);
+        count.setText(hasNames ? getString(R.string.walk_summary_pet_activity_count, names.size()) : "");
+        companions.setText(hasNames
+                ? getString(R.string.walk_record_companions, android.text.TextUtils.join(" · ", names))
+                : "");
+        companions.setVisibility(hasNames ? View.VISIBLE : View.GONE);
         tabs.setVisibility(hasNames ? View.VISIBLE : View.GONE);
-        metrics.setVisibility(hasNames ? View.VISIBLE : View.GONE);
     }
 
-    private void bindSummaryPets(AlertDialog dialog, TextView petsText,
-                                 TabLayout petTabs, TextView metrics, List<String> petIds) {
-        petsText.setText(getString(R.string.walk_summary_pet_count, petIds.size()));
+    private void bindSummaryPets(android.app.Dialog dialog, TextView heading, TextView petsText,
+                                 TabLayout petTabs, List<String> petIds) {
+        petsText.setText(getString(R.string.walk_summary_pet_activity_count, petIds.size()));
         _viewModel.loadWalkPetChoices(requireContext(), pets -> {
             if (!dialog.isShowing() || getView() == null) return;
             List<String> names = new ArrayList<>();
@@ -903,19 +971,20 @@ public class WalkFragment extends Fragment {
                 }
             }
             if (!names.isEmpty() && names.size() == petIds.size()) {
-                petsText.setText(R.string.walk_summary_pets_title);
+                String headingName = names.size() == 1 ? names.get(0)
+                        : getString(R.string.walk_banner_multiple_pets, names.get(0), names.size() - 1);
+                heading.setText(getString(R.string.walk_summary_pet_heading, headingName));
                 for (String name : names) {
                     petTabs.addTab(petTabs.newTab().setText(name));
                 }
                 petTabs.setVisibility(View.VISIBLE);
-                metrics.setVisibility(View.VISIBLE);
             }
         }, () -> {
             // 이름 조회에 실패해도 참여 수를 표시하고 저장할 수 있다.
         });
     }
 
-    private void bindSummaryMap(AlertDialog dialog, FrameLayout container, List<LatLng> points) {
+    private void bindSummaryMap(android.app.Dialog dialog, FrameLayout container, List<LatLng> points) {
         if (points.isEmpty()) return;
         MapView mapView = new MapView(requireContext());
         mapView.onCreate(null);
@@ -979,7 +1048,7 @@ public class WalkFragment extends Fragment {
     }
 
     // 기록용 지도를 생성하고 요약창 및 닫기 동작을 연결
-    private void showRecordMapDialog(View recordView, String recordId) {
+    private void showRecordMapDialog(View recordView, String recordId, String petId) {
         // 요약창 XML에서 지도가 들어갈 영역
         FrameLayout mapContainer = recordView.findViewById(R.id.walk_record_map_container);
 
@@ -1012,25 +1081,20 @@ public class WalkFragment extends Fragment {
         );
 
         Observer<JsonObject> routeObserver =
-                observeRecordRoute(recordId, recordView, recordMapView, mapDestroyed);
+                observeRecordRoute(recordId, petId, recordView, recordMapView, mapDestroyed);
 
-        AlertDialog recordDialog =
-                new MaterialAlertDialogBuilder(requireContext())
-                        // 기존 저장창과 같은 둥근 배경 적용
-                        .setBackground(
-                                AppCompatResources.getDrawable(
-                                        requireContext(),
-                                        R.drawable.bg_walk_summary
-                                )
-                        )
-                        // 지도 영역이 포함된 커스텀 XML을 창의 내용으로 사용
-                        .setView(recordView)
-                        .show();
+        com.google.android.material.bottomsheet.BottomSheetDialog recordDialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(requireContext());
+        recordDialog.setContentView(recordView);
+        recordDialog.getBehavior().setState(
+                com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
 
         // XML에 만든 닫기 버튼으로 창을 닫음
         // 기존 setOnDismissListener가 지도 정리도 처리
         Button closeButton = recordView.findViewById(R.id.walk_record_close_button);
         closeButton.setOnClickListener(v -> recordDialog.dismiss());
+        recordView.findViewById(R.id.walk_record_close_icon)
+                .setOnClickListener(v -> recordDialog.dismiss());
 
         Button deleteButton = recordView.findViewById(R.id.walk_record_delete_button);
         deleteButton.setOnClickListener(v -> showDeleteConfirmation(recordId, recordDialog));
@@ -1039,9 +1103,10 @@ public class WalkFragment extends Fragment {
         recordDialog.setOnDismissListener(dialog -> releaseRecordMap(
                 recordMapView, mapContainer, mapLifecycle,
                 mapLifecycleObserver, routeObserver, mapDestroyed));
+        recordDialog.show();
     }
 
-    private void showDeleteConfirmation(String recordId, AlertDialog recordDialog) {
+    private void showDeleteConfirmation(String recordId, android.app.Dialog recordDialog) {
         View confirmView = getLayoutInflater().inflate(
                 R.layout.dialog_walk_record_delete, null, false);
         AlertDialog confirmDialog = new MaterialAlertDialogBuilder(requireContext())
@@ -1099,6 +1164,8 @@ public class WalkFragment extends Fragment {
 
         _viewModel.loadWalkPetChoices(requireContext(), pets -> {
             if (getView() != view) return;
+            bannerPets = pets;
+            renderPetBanner(view);
             for (WalkRepository.PetChoice pet : pets) {
                 addRecordFilterChip(filterGroup, pet.name, pet.id);
             }
@@ -1111,8 +1178,7 @@ public class WalkFragment extends Fragment {
             boolean expand = recordsList.getVisibility() != View.VISIBLE;
             recordsList.setVisibility(expand ? View.VISIBLE : View.GONE);
             filters.setVisibility(expand ? View.VISIBLE : View.GONE);
-            listLoading.setVisibility(expand && _viewModel.getSavedRecords().getValue() == null
-                    && _viewModel.getRecordsError().getValue() == null ? View.VISIBLE : View.GONE);
+            updateRecordListStatus((TextView) listLoading, expand);
             toggleButton.setText(expand ? "−" : "+");
             // TalkBack에는 버튼을 눌렀을 때 실행할 동작을 안내한다.
             toggleButton.setContentDescription(getString(
@@ -1132,10 +1198,9 @@ public class WalkFragment extends Fragment {
     }
 
     private Chip addRecordFilterChip(ChipGroup group, String label, String petId) {
-        Chip chip = new Chip(group.getContext());
+        Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_walk_record_filter, group, false);
         chip.setId(View.generateViewId());
         chip.setText(label);
-        chip.setCheckable(true);
         chip.setEnsureMinTouchTargetSize(true);
         // 이름이 같아도 다음 조회 단계에서 선택한 반려견을 ID로 구분한다.
         chip.setTag(petId);
@@ -1143,21 +1208,36 @@ public class WalkFragment extends Fragment {
         return chip;
     }
 
+    private void updateRecordListStatus(TextView status, boolean expanded) {
+        List<JsonObject> records = _viewModel.getSavedRecords().getValue();
+        String error = _viewModel.getRecordsError().getValue();
+        if (!expanded || (error == null && records != null && !records.isEmpty())) {
+            status.setVisibility(View.GONE);
+            return;
+        }
+        status.setText(error != null ? error : getString(records == null
+                ? R.string.walk_records_loading : R.string.walk_record_list_empty));
+        status.setVisibility(View.VISIBLE);
+    }
+
     // 저장된 기록 목록과 경로 조회 로그·오류 안내를 관찰
     private void observeSavedRecords() {
         View root = requireView();
-        View listLoading = root.findViewById(R.id.walk_records_loading);
+        TextView listLoading = root.findViewById(R.id.walk_records_loading);
+        TextView countBadge = root.findViewById(R.id.walk_records_count);
         View filters = root.findViewById(R.id.walk_records_filters);
         // DB에서 조회한 기록 목록이 변경되면 실행
         _viewModel.getSavedRecords().observe(getViewLifecycleOwner(), records -> {
+            countBadge.setVisibility(records == null ? View.GONE : View.VISIBLE);
+            if (records != null) {
+                countBadge.setText(getString(R.string.walk_record_list_count, records.size()));
+            }
+            updateRecordListStatus(listLoading, filters.getVisibility() == View.VISIBLE);
             // 아직 결과가 없거나 새 조회를 시작한 상태
             if (records == null) {
                 _recordAdapter.setRecords(java.util.Collections.emptyList());
-                listLoading.setVisibility(filters.getVisibility() == View.VISIBLE
-                        ? View.VISIBLE : View.GONE);
                 return;
             }
-            listLoading.setVisibility(View.GONE);
 
             // 조회한 기록 목록을 Adapter에 전달
             _recordAdapter.setRecords(records);
@@ -1184,11 +1264,11 @@ public class WalkFragment extends Fragment {
 
         // 조회 실패 메시지를 전달받으면 사용자에게 안내
         _viewModel.getRecordsError().observe(getViewLifecycleOwner(), message -> {
+            updateRecordListStatus(listLoading, filters.getVisibility() == View.VISIBLE);
             // 오류가 초기화된 경우에는 안내하지 않음
             if (message == null) {
                 return;
             }
-            listLoading.setVisibility(View.GONE);
 
             Toast.makeText(
                     requireContext(),
@@ -1433,13 +1513,10 @@ public class WalkFragment extends Fragment {
         saveButton.setEnabled(!saving);
         discardButton.setEnabled(!saving);
 
-        if (saving) {
-            _summaryDialog.setTitle("저장 중입니다");
-        } else if (state == WalkRepository.SaveState.ERROR) {
-            // 요약과 임시 기록은 유지하므로 다시 저장을 시도할 수 있습니다.
-            _summaryDialog.setTitle("저장 실패: 다시 시도해 주세요");
-        } else {
-            _summaryDialog.setTitle("산책 완료");
-        }
+        _summaryDialog.findViewById(R.id.walk_summary_close_button).setEnabled(!saving);
+        TextView status = _summaryDialog.findViewById(R.id.walk_summary_status);
+        boolean failed = state == WalkRepository.SaveState.ERROR;
+        status.setVisibility(saving || failed ? View.VISIBLE : View.GONE);
+        status.setText(saving ? R.string.walk_summary_saving : R.string.walk_summary_save_failed);
     }
 }
