@@ -32,7 +32,12 @@
     <string name="walk_battery_placeholder">배터리 —</string>
     <string name="walk_battery_percentage">배터리 %1$d%%</string>
     <string name="walk_metric_placeholder">—</string>
-    <string name="walk_current_location_pending">현재 위치 · 확인 중</string>
+    <string name="walk_current_location_label">현재 위치</string>
+    <string name="walk_current_location_pending">현재 위치 확인 중</string>
+    <string name="walk_current_location_permission_required">현재 위치를 보려면 위치 권한을 허용해 주세요.</string>
+    <string name="walk_current_location_unavailable">현재 위치를 확인할 수 없어요.</string>
+    <string name="walk_current_address_pending">주소 확인 중</string>
+    <string name="walk_current_address_unavailable">현재 위치의 주소를 확인할 수 없어요.</string>
     <string name="walk_current_location_detail_pending">상세 주소 확인 중</string>
     <string name="walk_location_expand">현재 위치 펼치기</string>
     <string name="walk_location_collapse">현재 위치 접기</string>

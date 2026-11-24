@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FFF8F6"
@@ -136,37 +137,68 @@
                             android:id="@+id/walk_location_panel"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_margin="12dp"
+                            android:layout_marginHorizontal="12dp"
+                            android:layout_marginTop="12dp"
                             android:visibility="gone"
-                            app:cardBackgroundColor="#FFFFFF"
+                            app:cardBackgroundColor="#FFFCFA"
                             app:cardCornerRadius="16dp"
-                            app:cardElevation="2dp">
+                            app:cardElevation="2dp"
+                            app:strokeColor="#DDD2CB"
+                            app:strokeWidth="1dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="vertical"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
                                 android:paddingHorizontal="16dp"
-                                android:paddingTop="12dp"
-                                android:paddingBottom="8dp">
+                                android:paddingTop="10dp"
+                                android:paddingBottom="14dp">
 
-                                <TextView
-                                    android:id="@+id/walk_current_location_text"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="@string/walk_current_location_pending"
-                                    android:textColor="#382F2D"
-                                    android:textSize="14sp" />
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/diary_ic_location"
+                                    app:tint="#944A00" />
 
-                                <TextView
-                                    android:id="@+id/walk_current_location_detail"
-                                    android:layout_width="match_parent"
+                                <LinearLayout
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
-                                    android:text="@string/walk_current_location_detail_pending"
-                                    android:textColor="#5C524F" />
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/walk_current_location_label"
+                                        android:textColor="#5C524F"
+                                        android:textSize="12sp" />
+
+                                    <TextView
+                                        android:id="@+id/walk_current_location_text"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:text="@string/walk_current_location_pending"
+                                        android:textColor="#382F2D"
+                                        android:textSize="16sp"
+                                        android:textStyle="bold"
+                                        tools:text="서울 마포구 상암동" />
+
+                                    <TextView
+                                        android:id="@+id/walk_current_location_detail"
+                                        android:visibility="gone"
+                                        tools:visibility="visible"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:text="@string/walk_current_location_detail_pending"
+                                        android:textColor="#5C524F"
+                                        android:textSize="13sp"
+                                        tools:text="월드컵북로 396" />
+                                </LinearLayout>
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
@@ -175,6 +207,7 @@
                             android:layout_width="48dp"
                             android:layout_height="48dp"
                             android:layout_gravity="center_horizontal"
+                            android:elevation="3dp"
                             android:contentDescription="@string/walk_location_expand"
                             android:focusable="true">
 
