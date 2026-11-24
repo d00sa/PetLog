@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -17,6 +18,8 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.PagerSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
@@ -118,9 +121,11 @@ public class DiaryCalendarFragment extends Fragment {
 
         // 일기 쓰기 (그날 일기가 아직 없을 때만)
         btnWriteDiary.setOnClickListener(v -> openEditor(false));
+
+        // 사진을 누르면 불러온 일기의 모든 사진을 넘겨 보는 팝업
         viewModel.getReadDetail().observe(getViewLifecycleOwner(), detail -> {
             if (detail == null) return;
-            showReadDialog(detail);
+            showPhotoViewer(detail);
             viewModel.clearReadDetail();
         });
 
@@ -277,17 +282,29 @@ public class DiaryCalendarFragment extends Fragment {
         } else {
             Glide.with(photo).clear(photo);
             photo.setImageDrawable(null);
-            frame.setVisibility(diary.getPhotoCount() > 0 ? View.VISIBLE : View.GONE);
+            frame.setVisibility(View.GONE);
         }
+        // 사진이 여러 장이면 대표 사진 아래에 겹쳐진 사진 카드를 보여주고, 누르면 모든 사진을 넘겨 본다
+        boolean stacked = diary.hasCover() && diary.getPhotoCount() > 1;
+        item.findViewById(R.id.viewPhotoStack1).setVisibility(stacked ? View.VISIBLE : View.GONE);
+        item.findViewById(R.id.viewPhotoStack2).setVisibility(stacked ? View.VISIBLE : View.GONE);
+        View cover = item.findViewById(R.id.frameEntryCover);
+        FrameLayout.LayoutParams coverLp = (FrameLayout.LayoutParams) cover.getLayoutParams();
+        coverLp.bottomMargin = stacked ? (int) (16 * getResources().getDisplayMetrics().density) : 0;
+        cover.setLayoutParams(coverLp);
         TextView count = item.findViewById(R.id.tvEntryPhotoCount);
         count.setText(DiaryFormatter.photoCount(diary.getPhotoCount()));
-        count.setVisibility(diary.getPhotoCount() > 1 ? View.VISIBLE : View.GONE);
+        count.setVisibility(stacked ? View.VISIBLE : View.GONE);
+        if (diary.hasCover()) {
+            frame.setOnClickListener(v -> viewModel.openDiary(viewModel.getSelectedDate().getValue()));
+        } else {
+            frame.setOnClickListener(null);
+            frame.setClickable(false);
+        }
 
         TextView preview = item.findViewById(R.id.tvEntryPreview);
         preview.setText(diary.getText() == null ? "" : diary.getText());
 
-        item.findViewById(R.id.btnEntryRead).setOnClickListener(
-                v -> viewModel.openDiary(viewModel.getSelectedDate().getValue()));
         item.findViewById(R.id.btnEntryMore).setOnClickListener(v -> showMoreMenu(v, diary));
         return item;
     }
@@ -373,44 +390,38 @@ public class DiaryCalendarFragment extends Fragment {
                 .show();
     }
 
-    /** 일기 전문(반려견 태그들, 제목, 사진 최대 3장, 본문)을 팝업으로 보여준다. */
-    private void showReadDialog(final DiaryDetail detail) {
-        View content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_diary_read, null);
-        ((TextView) content.findViewById(R.id.tvReadDate)).setText(
-                DiaryFormatter.dayTitle(detail.getDate(), false).replace("의 기록", ""));
-        ((TextView) content.findViewById(R.id.tvReadTitle)).setText(detail.getTitle());
-        ((TextView) content.findViewById(R.id.tvReadContent)).setText(detail.getContent());
-
-        List<PetInfo> tags = new ArrayList<>();
-        for (PetInfo p : pets()) {
-            if (detail.getTagPetIds().contains(p.getId())) tags.add(p);
-        }
-        addTagChips((LinearLayout) content.findViewById(R.id.layoutReadTags), tags);
-        content.findViewById(R.id.scrollReadTags).setVisibility(tags.isEmpty() ? View.GONE : View.VISIBLE);
-
-        LinearLayout photos = content.findViewById(R.id.layoutReadPhotos);
-        int height = (int) (200 * getResources().getDisplayMetrics().density);
-        int gap = (int) (8 * getResources().getDisplayMetrics().density);
+    /** 일기에 등록된 모든 사진을 한 장씩 옆으로 넘겨 보는 팝업. */
+    private void showPhotoViewer(DiaryDetail detail) {
+        final List<String> urls = new ArrayList<>();
         for (DiaryPhoto p : detail.getPhotos()) {
-            if (p.getUrl() == null) continue;
-            ImageView iv = new ImageView(requireContext());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, height);
-            lp.bottomMargin = gap;
-            iv.setLayoutParams(lp);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackgroundResource(R.drawable.diary_bg_photo_rounded);
-            iv.setClipToOutline(true);
-            iv.setContentDescription("일기 사진");
-            Glide.with(iv).load(p.getUrl()).centerCrop().into(iv);
-            photos.addView(iv);
+            if (p.getUrl() != null) urls.add(p.getUrl());
         }
-        photos.setVisibility(photos.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-
+        if (urls.isEmpty()) {
+            Toast.makeText(requireContext(), "사진을 불러오지 못했어요.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        View content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_diary_photos, null);
+        RecyclerView pager = content.findViewById(R.id.rvPhotoPager);
+        final TextView counter = content.findViewById(R.id.tvPhotoPageCounter);
+        final LinearLayoutManager lm =
+                new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false);
+        pager.setLayoutManager(lm);
+        pager.setAdapter(new DiaryPhotoPagerAdapter(urls));
+        final PagerSnapHelper snap = new PagerSnapHelper();
+        snap.attachToRecyclerView(pager);
+        counter.setText("1 / " + urls.size());
+        pager.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView rv, int newState) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE) return;
+                View v = snap.findSnapView(lm);
+                if (v == null) return;
+                counter.setText((lm.getPosition(v) + 1) + " / " + urls.size());
+            }
+        });
         new AlertDialog.Builder(requireContext())
                 .setView(content)
                 .setNegativeButton(R.string.diary_close, null)
-                .setPositiveButton(R.string.diary_edit, (d, w) -> openEditor(true))
                 .show();
     }
 }
