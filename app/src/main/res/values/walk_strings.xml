@@ -31,6 +31,8 @@
     <string name="walk_steps_label">걸음 수 · 보</string>
     <string name="walk_battery_placeholder">배터리 —</string>
     <string name="walk_battery_percentage">배터리 %1$d%%</string>
+    <string name="walk_battery_percent_value">%1$d%%</string>
+    <string name="walk_battery_percent_unknown">—</string>
     <string name="walk_metric_placeholder">—</string>
     <string name="walk_current_location_label">현재 위치</string>
     <string name="walk_current_location_pending">현재 위치 확인 중</string>

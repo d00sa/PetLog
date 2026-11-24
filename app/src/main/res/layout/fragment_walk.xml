@@ -98,13 +98,35 @@
                             app:layout_constraintTop_toBottomOf="@id/walk_banner_name" />
                     </androidx.constraintlayout.widget.ConstraintLayout>
 
-                    <ImageView
-                        android:id="@+id/walk_battery_icon"
-                        android:layout_width="32dp"
-                        android:layout_height="18dp"
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        android:contentDescription="@string/walk_battery_placeholder"
-                        android:src="@drawable/ic_walk_battery" />
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/walk_battery_percent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_walk_battery_percent"
+                            android:importantForAccessibility="no"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="2dp"
+                            android:text="@string/walk_battery_percent_unknown"
+                            android:textColor="#653500"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/walk_battery_icon"
+                            android:layout_width="32dp"
+                            android:layout_height="18dp"
+                            android:layout_marginTop="3dp"
+                            android:contentDescription="@string/walk_battery_placeholder"
+                            android:src="@drawable/ic_walk_battery" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

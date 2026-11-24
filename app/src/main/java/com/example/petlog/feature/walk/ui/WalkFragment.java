@@ -159,6 +159,7 @@ public class WalkFragment extends Fragment {
             }
 
             ImageView batteryIcon = view.findViewById(R.id.walk_battery_icon);
+            TextView batteryPercent = view.findViewById(R.id.walk_battery_percent);
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
 
@@ -166,6 +167,7 @@ public class WalkFragment extends Fragment {
             if (scale <= 0 || level < 0 || level > scale) {
                 batteryIcon.setImageLevel(0);
                 batteryIcon.setContentDescription(getString(R.string.walk_battery_placeholder));
+                batteryPercent.setText(R.string.walk_battery_percent_unknown);
                 return;
             }
 
@@ -177,6 +179,7 @@ public class WalkFragment extends Fragment {
             batteryDrawable.findDrawableByLayerId(R.id.walk_battery_fill)
                     .setTintList(lowBattery ? ColorStateList.valueOf(0xFFB3261E) : null);
             int percent = Math.round(level * 100f / scale);
+            batteryPercent.setText(getString(R.string.walk_battery_percent_value, percent));
             batteryIcon.setContentDescription(getString(R.string.walk_battery_percentage, percent));
         }
     };
