@@ -10,6 +10,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
 import android.widget.Toast;
 import android.widget.TextView;
 import android.widget.Button;
@@ -27,6 +30,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -72,6 +76,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import com.example.petlog.R;
 
@@ -81,6 +87,34 @@ public class WalkFragment extends Fragment {
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1000;
     //사용자 현재 위치를 가져오는 객체
     private FusedLocationSource _locationSource;
+    private Location _latestMapLocation;
+    private static final long LOCATION_MAX_AGE_MS = 10_000L;
+    private static final long LOCATION_LOOKUP_TIMEOUT_MS = 15_000L;
+    private static final float ADDRESS_REFRESH_DISTANCE_METERS = 30f;
+    private static final Executor ADDRESS_WORKER = Executors.newSingleThreadExecutor();
+    private final Handler _addressHandler = new Handler(Looper.getMainLooper());
+    private TextView _currentLocationText;
+    private TextView _currentLocationDetail;
+    private Location _lastAddressLookupLocation;
+    private boolean _hasDisplayedAddress;
+    private int _addressRequestId;
+    private boolean _waitingForLocation;
+    private final Runnable _addressTimeout = () -> finishAddressLookup(
+            _addressRequestId, null, _waitingForLocation
+                    ? R.string.walk_current_location_unavailable
+                    : R.string.walk_current_address_unavailable);
+
+    // Location에는 위도·경도와 실제 측정 시각이 함께 들어 있다.
+    private final NaverMap.OnLocationChangeListener _mapLocationListener =
+            location -> {
+                _latestMapLocation = new Location(location);
+                if (isRecentLocation(_latestMapLocation) && (_waitingForLocation
+                        || (_lastAddressLookupLocation != null
+                        && _lastAddressLookupLocation.distanceTo(_latestMapLocation)
+                        >= ADDRESS_REFRESH_DISTANCE_METERS))) {
+                    lookupAddress(_latestMapLocation);
+                }
+            };
     //네이버 지도 객체
     private NaverMap _naverMap;
     // 산책 상태를 관리하는 ViewModel을 보관.
@@ -125,6 +159,7 @@ public class WalkFragment extends Fragment {
             }
 
             ImageView batteryIcon = view.findViewById(R.id.walk_battery_icon);
+            TextView batteryPercent = view.findViewById(R.id.walk_battery_percent);
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
 
@@ -132,6 +167,7 @@ public class WalkFragment extends Fragment {
             if (scale <= 0 || level < 0 || level > scale) {
                 batteryIcon.setImageLevel(0);
                 batteryIcon.setContentDescription(getString(R.string.walk_battery_placeholder));
+                batteryPercent.setText(R.string.walk_battery_percent_unknown);
                 return;
             }
 
@@ -143,6 +179,7 @@ public class WalkFragment extends Fragment {
             batteryDrawable.findDrawableByLayerId(R.id.walk_battery_fill)
                     .setTintList(lowBattery ? ColorStateList.valueOf(0xFFB3261E) : null);
             int percent = Math.round(level * 100f / scale);
+            batteryPercent.setText(getString(R.string.walk_battery_percent_value, percent));
             batteryIcon.setContentDescription(getString(R.string.walk_battery_percentage, percent));
         }
     };
@@ -248,6 +285,7 @@ public class WalkFragment extends Fragment {
         _mapReturnHandler.removeCallbacks(_returnToLocation);
 
         if (_naverMap != null) {
+            _naverMap.addOnLocationChangeListener(_mapLocationListener);
             // 산책 화면으로 돌아오면 확대 수준을 16으로 설정
             _naverMap.moveCamera(CameraUpdate.zoomTo(16));
             // 현재 위치를 따라가는 동작도 다시 시작
@@ -256,10 +294,21 @@ public class WalkFragment extends Fragment {
 
         //화면이 보이면 즉시 표시, 이후 1초마다 갱신
         _timeHandler.post(_updateElapsedTime);
+        View panel = requireView().findViewById(R.id.walk_location_panel);
+        if (panel.getVisibility() == View.VISIBLE) {
+            startAddressLookup();
+        }
     }
 
     @Override
     public void onStop() {
+        cancelAddressLookup();
+        if (_naverMap != null) {
+            _naverMap.removeOnLocationChangeListener(_mapLocationListener);
+        }
+        // 탭에 돌아오면 화면에서 새로 받은 위치를 사용한다.
+        _latestMapLocation = null;
+
         // 화면이 보이지 않으면 화면 갱신 예약 취소
         _timeHandler.removeCallbacks(_updateElapsedTime);
 
@@ -272,6 +321,9 @@ public class WalkFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        cancelAddressLookup();
+        _currentLocationText = null;
+        _currentLocationDetail = null;
         if (_walkPetSelectionDialog != null) {
             _walkPetSelectionDialog.dismiss();
             _walkPetSelectionDialog = null;
@@ -310,6 +362,7 @@ public class WalkFragment extends Fragment {
         if (_locationSource.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
             //위치 기능이 활성화되지 않았다면 지도 추적 X
             if (!_locationSource.isActivated() && _naverMap != null) {
+                _latestMapLocation = null;
                 _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
             }
             return;
@@ -323,6 +376,8 @@ public class WalkFragment extends Fragment {
     private void setupLocationPanel(View view) {
         View handle = view.findViewById(R.id.walk_location_handle);
         View detail = view.findViewById(R.id.walk_location_panel);
+        _currentLocationText = detail.findViewById(R.id.walk_current_location_text);
+        _currentLocationDetail = detail.findViewById(R.id.walk_current_location_detail);
         int touchSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
         handle.setOnClickListener(v -> setLocationPanelExpanded(
                 handle, detail, detail.getVisibility() != View.VISIBLE));
@@ -363,9 +418,135 @@ public class WalkFragment extends Fragment {
     }
 
     private void setLocationPanelExpanded(View handle, View detail, boolean expanded) {
+        boolean changed = (detail.getVisibility() == View.VISIBLE) != expanded;
         detail.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        // 막대가 있는 위치에서 바로 탭하거나 끌 수 있도록 터치 영역도 함께 옮긴다.
+        handle.setTranslationY(expanded ? -12f * getResources().getDisplayMetrics().density : 0f);
         handle.setContentDescription(getString(
                 expanded ? R.string.walk_location_collapse : R.string.walk_location_expand));
+        if (changed) {
+            if (expanded) {
+                startAddressLookup();
+            } else {
+                cancelAddressLookup();
+            }
+        }
+    }
+
+    private void startAddressLookup() {
+        cancelAddressLookup();
+        _currentLocationDetail.setVisibility(View.GONE);
+        Context context = requireContext();
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            _currentLocationText.setText(R.string.walk_current_location_permission_required);
+            return;
+        }
+        if (isRecentLocation(_latestMapLocation)) {
+            lookupAddress(_latestMapLocation);
+            return;
+        }
+        _waitingForLocation = true;
+        _currentLocationText.setText(R.string.walk_current_location_pending);
+        _addressHandler.postDelayed(_addressTimeout, LOCATION_LOOKUP_TIMEOUT_MS);
+    }
+
+    private boolean isRecentLocation(@Nullable Location location) {
+        if (location == null) {
+            return false;
+        }
+        // 기기 날짜나 시간 변경과 무관한 기준으로 좌표의 경과 시간을 확인한다.
+        long ageNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+        return ageNanos >= 0 && ageNanos <= LOCATION_MAX_AGE_MS * 1_000_000L;
+    }
+
+    private void lookupAddress(Location location) {
+        _waitingForLocation = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
+        // 조회 시작 좌표를 기준으로 삼아 응답 대기 중에도 30m를 비교한다.
+        _lastAddressLookupLocation = location;
+        int requestId = ++_addressRequestId;
+        if (!Geocoder.isPresent()) {
+            finishAddressLookup(requestId, null, R.string.walk_current_address_unavailable);
+            return;
+        }
+        if (!_hasDisplayedAddress) {
+            _currentLocationText.setText(R.string.walk_current_address_pending);
+        }
+        _addressHandler.postDelayed(_addressTimeout, LOCATION_LOOKUP_TIMEOUT_MS);
+
+        Geocoder geocoder = new Geocoder(requireContext().getApplicationContext(), Locale.KOREA);
+        double latitude = location.getLatitude();
+        double longitude = location.getLongitude();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocation(latitude, longitude, 1, new Geocoder.GeocodeListener() {
+                @Override
+                public void onGeocode(@NonNull List<Address> addresses) {
+                    postAddressResult(requestId, addresses);
+                }
+
+                @Override
+                public void onError(@Nullable String errorMessage) {
+                    postAddressResult(requestId, null);
+                }
+            });
+        } else {
+            ADDRESS_WORKER.execute(() -> {
+                try {
+                    postAddressResult(requestId, geocoder.getFromLocation(latitude, longitude, 1));
+                } catch (java.io.IOException | IllegalArgumentException e) {
+                    postAddressResult(requestId, null);
+                }
+            });
+        }
+    }
+
+    private void postAddressResult(int requestId, @Nullable List<Address> addresses) {
+        Address address = addresses == null || addresses.isEmpty() ? null : addresses.get(0);
+        _addressHandler.post(() -> finishAddressLookup(
+                requestId, address, R.string.walk_current_address_unavailable));
+    }
+
+    private void finishAddressLookup(int requestId, @Nullable Address address, int errorMessage) {
+        if (requestId != _addressRequestId || _currentLocationText == null) {
+            return;
+        }
+        // 완료된 응답도 무효화하되, 다음 이동과 비교할 좌표는 보관한다.
+        _addressRequestId++;
+        _waitingForLocation = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
+        String fullAddress = address == null ? null : address.getAddressLine(0);
+        if (fullAddress == null || fullAddress.trim().isEmpty()) {
+            _currentLocationText.setText(errorMessage);
+            _currentLocationDetail.setVisibility(View.GONE);
+            _hasDisplayedAddress = false;
+            return;
+        }
+
+        Set<String> regionParts = new LinkedHashSet<>();
+        for (String part : new String[]{address.getAdminArea(), address.getLocality(),
+                address.getSubAdminArea(), address.getSubLocality()}) {
+            if (part != null && !part.trim().isEmpty()) {
+                regionParts.add(part.trim());
+            }
+        }
+        String region = String.join(" ", regionParts);
+        boolean hasSeparateRegion = !region.isEmpty() && !region.equals(fullAddress.trim());
+        _currentLocationText.setText(hasSeparateRegion ? region : fullAddress);
+        _currentLocationDetail.setText(fullAddress);
+        _currentLocationDetail.setVisibility(hasSeparateRegion ? View.VISIBLE : View.GONE);
+        _hasDisplayedAddress = true;
+    }
+
+    private void cancelAddressLookup() {
+        // 접기·탭 이동 이후 도착한 응답은 현재 요청 번호와 일치하지 않는다.
+        _addressRequestId++;
+        _waitingForLocation = false;
+        _lastAddressLookupLocation = null;
+        _hasDisplayedAddress = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
     }
 
     private void setupWalkControls(View view) {
@@ -1300,13 +1481,18 @@ public class WalkFragment extends Fragment {
         MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map_fragment);
 
         if (mapFragment != null) {
+            Lifecycle viewLifecycle = getViewLifecycleOwner().getLifecycle();
             //비동기로 가져오도록 설정
             mapFragment.getMapAsync(map -> {
                 //기다리는 동안 산책 화면이 제거됐는지 확인
-                if (getView() == null)
+                if (viewLifecycle.getCurrentState() == Lifecycle.State.DESTROYED)
                     return;
                 //네이버 지도 객체 할당
                 _naverMap = map;
+                // 화면이 시작된 뒤 지도가 준비된 경우에도 위치 수신을 연결한다.
+                if (viewLifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                    map.addOnLocationChangeListener(_mapLocationListener);
+                }
                 // 산책 탭 진입 시 주변 거리가 잘 보이도록 초기 확대 수준 설정
                 map.moveCamera(CameraUpdate.zoomTo(16));
                 // 지도에 위치 정보를 공급
