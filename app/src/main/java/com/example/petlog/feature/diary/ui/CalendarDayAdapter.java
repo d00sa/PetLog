@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -104,9 +105,17 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
             Glide.with(h.ivDayPhoto).clear(h.ivDayPhoto);
             h.ivDayPhoto.setImageDrawable(null);
         }
-        // 발자국은 산책/일기가 있는 날만 (케어만 있는 날은 점으로만 표시)
-        h.ivPaw.setVisibility(item.hasRecord() && record.hasWalkOrDiary() && !hasPhoto
-                ? View.VISIBLE : View.GONE);
+        // 발자국(ic_pet): 산책 완료 = 주황, 일기 작성 = 파랑 (둘 다 있으면 나란히). 케어만 있는 날은 점으로만 표시.
+        boolean hasWalk = item.hasRecord() && record.hasWalk();
+        boolean hasDiary = item.hasRecord() && record.hasDiary();
+        h.ivMarkWalk.setVisibility(hasWalk ? View.VISIBLE : View.GONE);
+        h.ivMarkDiary.setVisibility(hasDiary ? View.VISIBLE : View.GONE);
+        h.layoutMarks.setVisibility(hasWalk || hasDiary ? View.VISIBLE : View.GONE);
+        // 사진 위에서는 흰 바탕을 깔아 색이 잘 보이게 하고, 거리 칩 위로 올린다.
+        h.layoutMarks.setBackgroundResource(hasPhoto ? R.drawable.diary_bg_chip_km : 0);
+        FrameLayout.LayoutParams marks = (FrameLayout.LayoutParams) h.layoutMarks.getLayoutParams();
+        marks.bottomMargin = (int) ((hasPhoto ? 26 : 12) * ctx.getResources().getDisplayMetrics().density);
+        h.layoutMarks.setLayoutParams(marks);
         // 케어 점: 완료한 케어가 하나라도 있으면 진하게, 일정만 남았으면 연하게
         boolean hasCare = item.hasRecord() && record.hasCare();
         h.viewCareDot.setVisibility(hasCare ? View.VISIBLE : View.GONE);
@@ -141,7 +150,9 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
     static class DayViewHolder extends RecyclerView.ViewHolder {
         final TextView tvDay;
         final ImageView ivDayPhoto;
-        final ImageView ivPaw;
+        final View layoutMarks;
+        final ImageView ivMarkWalk;
+        final ImageView ivMarkDiary;
         final TextView tvKm;
         final View viewCareDot;
 
@@ -149,7 +160,9 @@ public class CalendarDayAdapter extends RecyclerView.Adapter<CalendarDayAdapter.
             super(itemView);
             tvDay = itemView.findViewById(R.id.tvDay);
             ivDayPhoto = itemView.findViewById(R.id.ivDayPhoto);
-            ivPaw = itemView.findViewById(R.id.ivPaw);
+            layoutMarks = itemView.findViewById(R.id.layoutMarks);
+            ivMarkWalk = itemView.findViewById(R.id.ivMarkWalk);
+            ivMarkDiary = itemView.findViewById(R.id.ivMarkDiary);
             tvKm = itemView.findViewById(R.id.tvKm);
             viewCareDot = itemView.findViewById(R.id.viewCareDot);
         }

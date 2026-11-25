@@ -25,32 +25,27 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/ivAppLogo"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:contentDescription="PatLog 로고"
-                android:src="@drawable/ic_pet" />
-
             <TextView
                 android:id="@+id/tvAppName"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="PatLog"
+                android:text="PetLog"
                 android:textColor="@color/diary_text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
-            <ImageButton
+            <!-- 메인(반려견) 화면 우상단 프로필 아이콘과 같은 모양: 40dp 복숭아색 원 + ic_pet -->
+            <ImageView
                 android:id="@+id/btnProfile"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/diary_bg_circle_brown"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/pet_avatar"
                 android:contentDescription="내 프로필"
-                android:src="@drawable/diary_ic_person"
-                app:tint="@color/white" />
+                android:padding="12dp"
+                android:src="@drawable/ic_pet"
+                app:tint="@color/pet_accent" />
         </LinearLayout>
 
         <!-- ② 월 이동 버튼 -->
@@ -147,6 +142,60 @@
                 app:spanCount="7"
                 tools:itemCount="35"
                 tools:listitem="@layout/item_diary_calendar_day" />
+
+            <!-- 범례: 달력 칸의 발자국 색 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_pet"
+                app:tint="@color/diary_mark_walk" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="14dp"
+                android:text="산책 완료"
+                android:textColor="@color/diary_text_secondary"
+                android:textSize="12sp" />
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_pet"
+                app:tint="@color/diary_mark_diary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="14dp"
+                android:text="일기 작성"
+                android:textColor="@color/diary_text_secondary"
+                android:textSize="12sp" />
+
+                <View
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:background="@drawable/diary_bg_care_dot" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="케어"
+                    android:textColor="@color/diary_text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- ⑤ 선택한 날짜의 산책 / 일기 카드 -->

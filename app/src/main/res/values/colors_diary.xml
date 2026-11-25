@@ -14,6 +14,9 @@
     <color name="diary_text_secondary">#6B5F5A</color>
     <color name="diary_sunday_red">#D32F2F</color>
     <color name="diary_other_month_gray">#C9C0BC</color>
+    <!-- 달력 칸 발자국 표시: 산책 완료 = 주황, 일기 작성 = 파랑 (둘 다 있으면 두 개) -->
+    <color name="diary_mark_walk">#FF9233</color>
+    <color name="diary_mark_diary">#3F6FD8</color>
     <color name="diary_care_green">#4CAF7A</color>
     <color name="diary_error_red">#D32F2F</color>
     <!-- 반려견 태그 색 (등록 순서대로 돌려 씀. 흰 글자가 읽히도록 어두운 톤) -->

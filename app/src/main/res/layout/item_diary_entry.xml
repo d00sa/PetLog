@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 선택한 날 카드 안의 일기 한 편 (제목 / 반려견 태그들 / 대표 사진 / 미리보기 / 전문 읽기) -->
+<!-- 선택한 날 카드 안의 일기 한 편 (제목 / 반려견 태그들 / 대표 사진 / 일기 전문) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -52,16 +52,42 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <LinearLayout
+    <!-- 대표 사진. 사진이 여러 장이면 아래에 겹쳐진 사진 카드가 보이고, 누르면 모든 사진을 넘겨 볼 수 있다 -->
+    <FrameLayout
+        android:id="@+id/frameEntryPhoto"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:orientation="horizontal">
+        android:clickable="true"
+        android:contentDescription="일기 사진 모두 보기"
+        android:focusable="true">
+
+        <!-- 겹쳐진 사진 (사진이 2장 이상일 때만) -->
+        <View
+            android:id="@+id/viewPhotoStack2"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="26dp"
+            android:layout_marginEnd="26dp"
+            android:background="@drawable/diary_bg_photo_stack_2"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/viewPhotoStack1"
+            android:layout_width="match_parent"
+            android:layout_height="80dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/diary_bg_photo_stack_1"
+            android:visibility="gone" />
 
         <FrameLayout
-            android:id="@+id/frameEntryPhoto"
-            android:layout_width="96dp"
-            android:layout_height="96dp">
+            android:id="@+id/frameEntryCover"
+            android:layout_width="match_parent"
+            android:layout_height="180dp">
 
             <ImageView
                 android:id="@+id/ivEntryPhoto"
@@ -78,7 +104,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|end"
-                android:layout_margin="6dp"
+                android:layout_margin="8dp"
                 android:background="@drawable/diary_bg_chip_km"
                 android:drawableStart="@drawable/diary_ic_camera"
                 android:drawablePadding="4dp"
@@ -89,35 +115,19 @@
                 android:textColor="@color/diary_text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                tools:text="2/3" />
+                tools:text="3장" />
         </FrameLayout>
+    </FrameLayout>
 
-        <TextView
-            android:id="@+id/tvEntryPreview"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:lineSpacingExtra="3dp"
-            android:maxLines="4"
-            android:textColor="@color/diary_text_secondary"
-            android:textSize="13sp"
-            tools:text="보리가 바스락거리는 낙엽을 잔뜩 밟으며 신나게 달린 날." />
-    </LinearLayout>
-
+    <!-- 일기 전문 (잘라내지 않고 전부 보여준다) -->
     <TextView
-        android:id="@+id/btnEntryRead"
+        android:id="@+id/tvEntryPreview"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/diary_bg_btn_primary"
-        android:clickable="true"
-        android:drawablePadding="8dp"
-        android:focusable="true"
-        android:gravity="center"
-        android:text="@string/diary_read_full"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:lineSpacingExtra="4dp"
         android:textColor="@color/diary_text_primary"
+        android:textIsSelectable="true"
         android:textSize="14sp"
-        android:textStyle="bold" />
+        tools:text="보리가 바스락거리는 낙엽을 잔뜩 밟으며 신나게 달린 날." />
 </LinearLayout>
