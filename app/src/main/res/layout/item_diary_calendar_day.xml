@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- res/layout/item_diary_calendar_day.xml : 달력 날짜 한 칸 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="82dp"
@@ -53,7 +54,7 @@
             android:layout_height="20dp"
             android:contentDescription="산책 완료"
             android:src="@drawable/ic_pet"
-            android:tint="@color/diary_mark_walk"
+            app:tint="@color/diary_mark_walk"
             android:visibility="gone"
             tools:visibility="visible" />
 
@@ -63,7 +64,7 @@
             android:layout_height="20dp"
             android:contentDescription="일기 작성"
             android:src="@drawable/ic_pet"
-            android:tint="@color/diary_mark_diary"
+            app:tint="@color/diary_mark_diary"
             android:visibility="gone"
             tools:visibility="visible" />
     </LinearLayout>

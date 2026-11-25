@@ -156,7 +156,7 @@
                 android:layout_height="16dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_pet"
-                android:tint="@color/diary_mark_walk" />
+                app:tint="@color/diary_mark_walk" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -172,7 +172,7 @@
                 android:layout_height="16dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_pet"
-                android:tint="@color/diary_mark_diary" />
+                app:tint="@color/diary_mark_diary" />
 
             <TextView
                 android:layout_width="wrap_content"
