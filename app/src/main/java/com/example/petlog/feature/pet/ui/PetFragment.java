@@ -37,6 +37,8 @@ public final class PetFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         model = new ViewModelProvider(requireActivity()).get(PetViewModel.class);
+        view.findViewById(R.id.petAccountSettings).setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.action_open_account_settings));
         View register = view.findViewById(R.id.petRegister);
         register.setOnClickListener(button -> openEditor(null));
         view.findViewById(R.id.petEdit).setOnClickListener(button -> {

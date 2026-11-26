@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public final class CareGoalWorker extends Worker {
@@ -43,7 +44,9 @@ public final class CareGoalWorker extends Worker {
             CareRoutineRepository routines = new CareRoutineRepository(context);
             for (PetRow pet : schedules.pets()) {
                 if (!account.equals(pet.ownerId) || isStopped()) continue;
-                for (ScheduleRow row : schedules.schedules(pet.id)) {
+                List<ScheduleRow> appointments = CareGoalNotifications.isEnabled(context,
+                        CareGoalNotifications.SCHEDULE_CHANNEL) ? schedules.schedules(pet.id) : Collections.emptyList();
+                for (ScheduleRow row : appointments) {
                     if (isStopped() || !account.equals(CareGoalNotifications.account(context))) return Result.success();
                     Instant now = Instant.now();
                     if (row.completedAt != null) continue;

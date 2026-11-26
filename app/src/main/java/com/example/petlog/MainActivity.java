@@ -1,21 +1,29 @@
 package com.example.petlog;
 
 import android.content.Intent;
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
+import android.view.Window;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.NavigationUI;
 
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.core.auth.SessionManager.Session;
+import com.example.petlog.feature.auth.ui.AccountSettingsFragment.SignOutModel;
+import com.example.petlog.feature.auth.ui.AccountSettingsFragment.SignOutState;
 import com.example.petlog.feature.auth.ui.AuthActivity;
+import com.example.petlog.feature.care.notifications.CareGoalNotifications;
 import com.example.petlog.feature.care.notifications.CareGoalWorker;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
@@ -50,44 +58,53 @@ public class MainActivity extends AppCompatActivity {
         );
         View root = findViewById(R.id.mainRoot);
         View navHost = findViewById(R.id.nav_host_fragment);
-        applyMainInsets(root, navHost, bottomNavigation);
+        View navigationArea = findViewById(R.id.bottomNavigationArea);
+        applyMainInsets(root, navHost, navigationArea, bottomNavigation);
+
+        Window window = getWindow();
+        WindowInsetsControllerCompat systemBars = WindowCompat.getInsetsController(window, root);
+        boolean originalLightNavigation = systemBars.isAppearanceLightNavigationBars();
+        boolean originalContrast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && window.isNavigationBarContrastEnforced();
+        int originalNavigationColor = window.getNavigationBarColor();
         navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
-            bottomNavigation.setVisibility(destination.getId() == R.id.petEditorFragment
-                    || destination.getId() == R.id.diaryEditorFragment
-                    ? View.GONE : View.VISIBLE);
+            boolean showNavigation = destination.getId() != R.id.petEditorFragment
+                    && destination.getId() != R.id.diaryEditorFragment
+                    && destination.getId() != R.id.accountSettingsFragment;
+            navigationArea.setVisibility(showNavigation ? View.VISIBLE : View.GONE);
+            systemBars.setAppearanceLightNavigationBars(showNavigation || originalLightNavigation);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(!showNavigation && originalContrast);
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.setNavigationBarColor(showNavigation ? Color.WHITE : originalNavigationColor);
+            }
             ViewCompat.requestApplyInsets(root);
         });
         openCareFromNotification(getIntent());
+        new ViewModelProvider(this).get(SignOutModel.class).state().observe(this, state -> {
+            if (state == SignOutState.DONE) {
+                Intent auth = new Intent(this, AuthActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(auth);
+            }
+        });
     }
 
-    private void applyMainInsets(View root, View navHost, BottomNavigationView navigation) {
-        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) navigation.getLayoutParams();
-        int start = margins.getMarginStart();
-        int end = margins.getMarginEnd();
-        int bottom = margins.bottomMargin;
-
-        // Apply the system navigation inset to the floating bar's margins instead of its padding.
+    private void applyMainInsets(View root, View navHost, View navigationArea,
+                                 BottomNavigationView navigation) {
+        // Reserve room for system controls in the white container while keeping the tab items above them.
         ViewCompat.setOnApplyWindowInsetsListener(navigation, (view, insets) -> insets);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
                     | WindowInsetsCompat.Type.displayCutout());
-            boolean rtl = navigation.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            int safeStart = start + (rtl ? safeArea.right : safeArea.left);
-            int safeEnd = end + (rtl ? safeArea.left : safeArea.right);
-            int safeBottom = bottom + safeArea.bottom;
-            if (margins.getMarginStart() != safeStart || margins.getMarginEnd() != safeEnd
-                    || margins.bottomMargin != safeBottom) {
-                margins.setMarginStart(safeStart);
-                margins.setMarginEnd(safeEnd);
-                margins.bottomMargin = safeBottom;
-                navigation.setLayoutParams(margins);
-            }
+            navigationArea.setPadding(safeArea.left, 0, safeArea.right, safeArea.bottom);
 
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             Insets editorBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()
                     | WindowInsetsCompat.Type.ime());
             navHost.setPadding(systemBars.left, systemBars.top, systemBars.right,
-                    navigation.getVisibility() == View.GONE ? editorBottom.bottom : 0);
+                    navigationArea.getVisibility() == View.GONE ? editorBottom.bottom : 0);
             return insets;
         });
     }
@@ -117,6 +134,8 @@ public class MainActivity extends AppCompatActivity {
         if (session == null || !session.isValidAt(Instant.now().getEpochSecond())) {
             startActivity(new Intent(this, AuthActivity.class));
             finish();
+            return;
         }
+        CareGoalNotifications.sync(this);
     }
 }

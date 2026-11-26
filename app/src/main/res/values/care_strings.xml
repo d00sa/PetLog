@@ -38,4 +38,11 @@
     <string name="care_appointment_time">일정 시간 선택</string>
     <string name="care_custom_reminder_time">알림 시간 선택</string>
     <string name="care_appointment_time_help">오전·오후와 시·분을 선택해 주세요.</string>
+    <string name="care_options_close">선택창 닫기</string>
+    <string name="care_options_edit">수정</string>
+    <string name="care_options_undo">오늘 완료 1회 취소</string>
+    <string name="care_options_delete">삭제</string>
+    <string name="care_schedule_reminder_label">일정 알림</string>
+    <string name="care_schedule_reminder_summary">일정 알림, %1$s</string>
+    <item name="care_schedule_reminder" type="id" />
 </resources>

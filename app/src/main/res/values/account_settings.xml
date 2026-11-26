@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_settings_title">내 계정 및 설정</string>
+    <string name="account_settings_back">뒤로</string>
+    <string name="account_settings_account">내 계정</string>
+    <string name="account_settings_google">Google 계정</string>
+    <string name="account_settings_email_unavailable">이메일을 확인할 수 없어요.</string>
+    <string name="account_settings_preview">로컬 미리보기</string>
+    <string name="account_settings_notifications">알림 설정</string>
+    <string name="account_settings_appointments">케어 일정 알림</string>
+    <string name="account_settings_routines">루틴 목표 알림</string>
+    <string name="account_settings_notifications_blocked">기기 설정에서 일부 PetLog 알림이 차단되어 있어요.</string>
+    <string name="account_settings_system_notifications">기기 알림 설정 열기</string>
+    <string name="account_settings_care">케어</string>
+    <string name="account_settings_reset_times">자주 쓰는 케어 시간대 초기화</string>
+    <string name="account_settings_reset_message">이 기기에 쌓인 추천 시간 기록이 초기화돼요. 등록한 케어 일정과 루틴은 그대로 유지돼요.</string>
+    <string name="account_settings_reset_confirm">초기화</string>
+    <string name="account_settings_reset_done">케어 시간대 기록을 초기화했어요.</string>
+    <string name="account_settings_info">앱 정보</string>
+    <string name="account_settings_version">PetLog 버전 %1$s</string>
+    <string name="account_settings_sign_out">로그아웃</string>
+    <string name="account_settings_sign_out_message">이 기기의 PetLog 계정에서 로그아웃할까요?</string>
+    <string name="account_settings_cancel">취소</string>
+
+    <style name="AccountSettingsCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">14dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:background">@drawable/care_surface</item>
+    </style>
+
+    <style name="AccountSettingsHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textColor">#2F2019</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="AccountSettingsBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#785A48</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="AccountSettingsAction" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">#643716</item>
+        <item name="backgroundTint">#FFE1CD</item>
+        <item name="cornerRadius">20dp</item>
+    </style>
+</resources>

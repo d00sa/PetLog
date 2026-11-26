@@ -26,11 +26,12 @@
                 android:text="@string/pet_brand"
                 android:layout_weight="1" />
             <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:id="@+id/petAccountSettings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/pet_avatar"
-                android:padding="12dp"
-                android:importantForAccessibility="no"
+                android:padding="14dp"
+                android:contentDescription="@string/account_settings_title"
                 android:src="@drawable/ic_pet"
                 app:tint="@color/pet_accent" />
         </LinearLayout>

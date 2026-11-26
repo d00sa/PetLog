@@ -17,12 +17,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Space;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -31,16 +28,16 @@ import androidx.annotation.StringRes;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.widget.PopupMenu;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.petlog.R;
 import com.example.petlog.BuildConfig;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.example.petlog.feature.care.notifications.CareGoalNotifications;
 import com.example.petlog.feature.pet.ui.PetViewModel;
 import com.example.petlog.feature.care.notifications.ReminderKind;
 import com.example.petlog.feature.care.data.CareScheduleRepository.PetRow;
@@ -80,6 +77,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class CareFragment extends Fragment {
     private static final int INK = Color.rgb(47, 32, 25);
@@ -118,6 +116,8 @@ public class CareFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        view.findViewById(R.id.care_account_settings).setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.action_open_account_settings));
         preview = new ViewModelProvider(requireActivity()).get(CarePreviewViewModel.class);
         cloud = new ViewModelProvider(requireActivity()).get(CareScheduleViewModel.class);
         cloud.state().observe(getViewLifecycleOwner(), state -> {
@@ -143,7 +143,6 @@ public class CareFragment extends Fragment {
                 ContextCompat.RECEIVER_NOT_EXPORTED);
         if (BuildConfig.LOCAL_PREVIEW) loadCare();
         else {
-            CareGoalNotifications.sync(requireContext());
             String profilePet = new ViewModelProvider(requireActivity())
                     .get(PetViewModel.class).selectedPetId();
             cloud.refresh(profilePet != null ? profilePet : cloud.state().getValue().petId);
@@ -429,11 +428,12 @@ public class CareFragment extends Fragment {
         return names.isEmpty() ? "공통 일정" : "공통 일정 · " + String.join(", ", names);
     }
 
-    private MaterialButton addTimePicker(LinearLayout form, @StringRes int title, LocalTime[] time) {
+    private MaterialButton addTimePicker(LinearLayout form, @StringRes int title, LocalTime[] time,
+                                        Supplier<Category> category) {
         MaterialButton button = pill(time[0] == null ? getString(title) : time[0].format(TIME), PEACH);
         form.addView(button);
         button.setOnClickListener(view -> trackPicker(CareTimeSheet.show(requireContext(),
-                time[0], title, R.string.care_appointment_time_help, false, selection -> {
+                time[0], title, R.string.care_appointment_time_help, false, category.get(), selection -> {
             time[0] = selection;
             button.setText(selection.format(TIME));
             button.setError(null);
@@ -529,7 +529,7 @@ public class CareFragment extends Fragment {
         };
         timeButton.setOnClickListener(v -> trackPicker(CareTimeSheet.show(requireContext(),
                 preferredTime[0], R.string.care_routine_time_title, R.string.care_routine_time_help,
-                true, setPreferredTime)));
+                true, category[0], setPreferredTime)));
         clearTime.setOnClickListener(v -> {
             setPreferredTime.accept(null);
             timeButton.requestFocus();
@@ -627,25 +627,61 @@ public class CareFragment extends Fragment {
         button.setEnabled(enabled);
         row.addView(button);
         button.setOnClickListener(anchor -> {
-            PopupMenu menu = new PopupMenu(requireContext(), anchor);
+            List<CareOption> options = new ArrayList<>();
             if (edit != null) {
-                menu.getMenu().add("수정").setOnMenuItemClickListener(item -> {
-                    edit.run();
-                    return true;
-                });
+                options.add(new CareOption(getString(R.string.care_options_edit), false, INK, edit));
             }
             if (undo != null) {
-                menu.getMenu().add("오늘 완료 1회 취소").setOnMenuItemClickListener(item -> {
-                    undo.run();
-                    return true;
-                });
+                options.add(new CareOption(getString(R.string.care_options_undo), false, INK, undo));
             }
-            menu.getMenu().add("삭제").setOnMenuItemClickListener(item -> {
-                delete.run();
-                return true;
-            });
-            menu.show();
+            options.add(new CareOption(getString(R.string.care_options_delete), false,
+                    Color.rgb(143, 48, 34), delete));
+            showCareOptions(description, options);
         });
+    }
+
+    private static final class CareOption {
+        final String label;
+        final boolean selected;
+        final int textColor;
+        final Runnable action;
+
+        CareOption(String label, boolean selected, int textColor, Runnable action) {
+            this.label = label;
+            this.selected = selected;
+            this.textColor = textColor;
+            this.action = action;
+        }
+    }
+
+    private void showCareOptions(String title, List<CareOption> options) {
+        BottomSheetDialog dialog = new BottomSheetDialog(requireContext());
+        View content = getLayoutInflater().inflate(R.layout.sheet_care_options, null);
+        text(content, R.id.care_options_title).setText(title);
+        LinearLayout list = content.findViewById(R.id.care_options_list);
+        for (CareOption option : options) {
+            MaterialButton choice = pill(option.label, option.selected ? YELLOW : PEACH);
+            choice.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            choice.setTextColor(option.textColor);
+            choice.setSelected(option.selected);
+            if (option.selected) {
+                choice.setIconResource(R.drawable.care_ic_check);
+                choice.setIconTint(ColorStateList.valueOf(option.textColor));
+                choice.setIconGravity(MaterialButton.ICON_GRAVITY_END);
+            }
+            list.addView(choice, new LinearLayout.LayoutParams(-1, -2));
+            choice.setOnClickListener(v -> {
+                dialog.dismiss();
+                option.action.run();
+            });
+        }
+        content.findViewById(R.id.care_options_close).setOnClickListener(v -> dialog.dismiss());
+        dialog.setContentView(content);
+        trackPicker(dialog);
+        dialog.show();
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        View background = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (background != null) background.setBackgroundColor(Color.TRANSPARENT);
     }
 
     private void confirmScheduleDeletion(@Nullable ScheduleRow stored, int localIndex) {
@@ -777,15 +813,23 @@ public class CareFragment extends Fragment {
         LocalTime[] appointmentTime = {stored != null && stored.hasTime
                 ? stored.instant().atZone(ZoneId.systemDefault()).toLocalTime()
                 : local != null && local.time != null ? LocalTime.parse(local.time) : null};
-        MaterialButton appointmentTimeButton = addTimePicker(dateTime, R.string.care_appointment_time, appointmentTime);
+        MaterialButton appointmentTimeButton = addTimePicker(dateTime, R.string.care_appointment_time,
+                appointmentTime, () -> selectedScheduleCategory(categories));
         LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(0, -2, 1);
         timeParams.setMarginStart(dp(8));
         appointmentTimeButton.setLayoutParams(timeParams);
-        ReminderKind[] kinds = ReminderKind.values();
-        String[] reminderLabels = new String[kinds.length];
-        for (int index = 0; index < kinds.length; index++) reminderLabels[index] = kinds[index].label;
-        Spinner reminder = addSpinner(form, "일정 알림", reminderLabels);
-        reminder.setSelection(stored == null ? 0 : ReminderKind.fromKey(stored.reminderKind).ordinal());
+        ReminderKind[] selectedReminder = {stored == null ? ReminderKind.NONE
+                : ReminderKind.fromKey(stored.reminderKind)};
+        MaterialButton reminder = pill(selectedReminder[0].label, PEACH);
+        reminder.setId(R.id.care_schedule_reminder);
+        reminder.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        reminder.setIconResource(R.drawable.diary_ic_chevron_right);
+        reminder.setIconTint(ColorStateList.valueOf(MUTED));
+        reminder.setIconGravity(MaterialButton.ICON_GRAVITY_END);
+        TextView reminderLabel = label(getString(R.string.care_schedule_reminder_label), 14, INK, true);
+        reminderLabel.setLabelFor(reminder.getId());
+        form.addView(reminderLabel);
+        form.addView(reminder, new LinearLayout.LayoutParams(-1, -2));
         ZonedDateTime previousReminder = stored != null && stored.remindAt != null
                 ? Instant.parse(stored.remindAt).atZone(ZoneId.systemDefault()) : null;
         LocalDate[] reminderDate = {previousReminder == null ? null : previousReminder.toLocalDate()};
@@ -799,20 +843,26 @@ public class CareFragment extends Fragment {
                 customDate.setText(reminderDate[0].format(DATE));
             }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
         });
-        MaterialButton customTime = addTimePicker(form, R.string.care_custom_reminder_time, reminderTime);
-        customDate.setVisibility(View.GONE);
-        customTime.setVisibility(View.GONE);
-        reminder.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                int visibility = kinds[position] == ReminderKind.CUSTOM ? View.VISIBLE : View.GONE;
-                customDate.setVisibility(visibility);
-                customTime.setVisibility(visibility);
+        MaterialButton customTime = addTimePicker(form, R.string.care_custom_reminder_time,
+                reminderTime, () -> Category.OTHER);
+        Runnable renderReminder = () -> {
+            ReminderKind kind = selectedReminder[0];
+            reminder.setText(kind.label);
+            reminder.setContentDescription(getString(R.string.care_schedule_reminder_summary, kind.label));
+            int visibility = kind == ReminderKind.CUSTOM ? View.VISIBLE : View.GONE;
+            customDate.setVisibility(visibility);
+            customTime.setVisibility(visibility);
+        };
+        renderReminder.run();
+        reminder.setOnClickListener(v -> {
+            List<CareOption> options = new ArrayList<>();
+            for (ReminderKind kind : ReminderKind.values()) {
+                options.add(new CareOption(kind.label, kind == selectedReminder[0], INK, () -> {
+                    selectedReminder[0] = kind;
+                    renderReminder.run();
+                }));
             }
-
-            @Override public void onNothingSelected(AdapterView<?> parent) {
-                customDate.setVisibility(View.GONE);
-                customTime.setVisibility(View.GONE);
-            }
+            showCareOptions(getString(R.string.care_schedule_reminder_label), options);
         });
         if (!database) {
             reminder.setEnabled(false);
@@ -848,8 +898,7 @@ public class CareFragment extends Fragment {
                 dateButton.setError("오늘 이후 날짜를 선택해 주세요.");
                 return;
             }
-            View selectedChip = categories.findViewById(categories.getCheckedChipId());
-            Category selectedCategory = selectedChip == null ? Category.OTHER : (Category) selectedChip.getTag();
+            Category selectedCategory = selectedScheduleCategory(categories);
             String notes = note.getText().toString().trim();
             String categoryValue = selectedCategory.name().toLowerCase(Locale.ROOT);
             if (appointmentTime[0] == null) {
@@ -863,7 +912,7 @@ public class CareFragment extends Fragment {
                     appointmentTimeButton.setError("현재보다 늦은 일정 시간을 선택해 주세요.");
                     return;
                 }
-                ReminderKind kind = kinds[reminder.getSelectedItemPosition()];
+                ReminderKind kind = selectedReminder[0];
                 ZonedDateTime custom = reminderDate[0] == null || reminderTime[0] == null ? null
                         : reminderDate[0].atTime(reminderTime[0]).atZone(ZoneId.systemDefault());
                 ZonedDateTime alert = kind.at(appointment, custom);
@@ -902,6 +951,11 @@ public class CareFragment extends Fragment {
                 if (saved) dialog.dismiss();
             }
         });
+    }
+
+    private Category selectedScheduleCategory(ChipGroup categories) {
+        View selectedChip = categories.findViewById(categories.getCheckedChipId());
+        return selectedChip == null ? Category.OTHER : (Category) selectedChip.getTag();
     }
 
     private Function<LocalDate, List<String>> scheduleCalendarEntries(boolean database,
@@ -988,23 +1042,6 @@ public class CareFragment extends Fragment {
         }
         editor.findViewById(R.id.care_editor_back).setOnClickListener(v -> dialog.dismiss());
         return dialog;
-    }
-
-    private Spinner addSpinner(LinearLayout form, String title, String[] choices) {
-        TextView label = new TextView(requireContext());
-        label.setText(title);
-        label.setPadding(0, dp(10), 0, 0);
-        form.addView(label);
-        Spinner spinner = new Spinner(requireContext());
-        spinner.setId(View.generateViewId());
-        label.setLabelFor(spinner.getId());
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(),
-                android.R.layout.simple_spinner_item, choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter);
-        spinner.setMinimumHeight(dp(48));
-        form.addView(spinner, new LinearLayout.LayoutParams(-1, -2));
-        return spinner;
     }
 
     private EditText addField(LinearLayout form, String hint, int maxLength) {

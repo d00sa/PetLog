@@ -121,6 +121,7 @@
         </FrameLayout>
 
         <TextView
+            android:id="@+id/care_time_suggestions_title"
             style="@style/CareRoutineFieldHeading"
             android:layout_marginTop="10dp"
             android:accessibilityHeading="true"
