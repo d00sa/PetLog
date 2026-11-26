@@ -5,6 +5,14 @@
     android:id="@+id/nav_graph"
     app:startDestination="@id/petFragment">
 
+    <action android:id="@+id/action_open_account_settings"
+        app:destination="@id/accountSettingsFragment"
+        app:launchSingleTop="true" />
+
+    <fragment android:id="@+id/accountSettingsFragment"
+        android:name="com.example.petlog.feature.auth.ui.AccountSettingsFragment"
+        android:label="@string/account_settings_title" />
+
     <fragment
         android:id="@+id/petFragment"
         android:name="com.example.petlog.feature.pet.ui.PetFragment"

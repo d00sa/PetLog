@@ -4,6 +4,7 @@ import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
+import android.util.Base64;
 
 import com.example.petlog.BuildConfig;
 
@@ -146,6 +147,18 @@ public final class SessionManager {
 
         public String getRefreshToken() {
             return refreshToken;
+        }
+
+        /** Reads display metadata from the access token already stored for this session. */
+        public String getEmail() {
+            String[] parts = accessToken.split("\\.");
+            if (parts.length != 3) return null;
+            try {
+                byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP);
+                return new JSONObject(new String(payload, StandardCharsets.UTF_8)).optString("email", null);
+            } catch (JSONException | IllegalArgumentException error) {
+                return null;
+            }
         }
 
         public boolean isValidAt(long epochSeconds) {

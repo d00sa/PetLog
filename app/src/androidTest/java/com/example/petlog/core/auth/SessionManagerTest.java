@@ -13,12 +13,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.example.petlog.core.auth.SessionManager.Session;
+import com.example.petlog.feature.auth.data.AuthRepository;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** 기기의 Keystore로 세션을 복원하고 변조된 파일을 거부하는지 검증합니다. */
 @RunWith(AndroidJUnit4.class)
@@ -52,6 +55,13 @@ public class SessionManagerTest {
             byte[] ciphertext = Files.readAllBytes(files[0].toPath());
             ciphertext[ciphertext.length - 1] ^= 1;
             Files.write(files[0].toPath(), ciphertext);
+            assertNull(manager.read());
+
+            manager.save(new Session("test.eyJlbWFpbCI6InBldEBleGFtcGxlLmNvbSJ9.sig", "refresh", 3000));
+            assertEquals("pet@example.com", manager.read().getEmail());
+            CountDownLatch signedOut = new CountDownLatch(1);
+            new AuthRepository(isolated).signOut(signedOut::countDown);
+            assertTrue(signedOut.await(5, TimeUnit.SECONDS));
             assertNull(manager.read());
         } finally {
             manager.clear();

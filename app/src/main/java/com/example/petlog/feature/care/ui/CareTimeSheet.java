@@ -12,6 +12,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 
 import com.example.petlog.R;
+import com.example.petlog.feature.care.ui.CarePreviewViewModel.Category;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
@@ -21,6 +22,7 @@ import com.google.android.material.chip.ChipGroup;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -32,7 +34,7 @@ final class CareTimeSheet {
 
     static BottomSheetDialog show(Context context, @Nullable LocalTime current,
                                   @StringRes int title, @StringRes int help, boolean optional,
-                                  Consumer<LocalTime> onApplied) {
+                                  Category category, Consumer<LocalTime> onApplied) {
         BottomSheetDialog dialog = new BottomSheetDialog(context);
         View content = LayoutInflater.from(dialog.getContext()).inflate(R.layout.sheet_care_routine_time, null);
         dialog.setContentView(content);
@@ -57,6 +59,10 @@ final class CareTimeSheet {
 
         MaterialButton apply = content.findViewById(R.id.care_time_apply);
         ChipGroup suggestions = content.findViewById(R.id.care_time_suggestions);
+        List<LocalTime> suggestedTimes = CareRoutineTimeHistory.suggestions(context, category);
+        int suggestionsVisibility = suggestedTimes.isEmpty() ? View.GONE : View.VISIBLE;
+        content.findViewById(R.id.care_time_suggestions_title).setVisibility(suggestionsVisibility);
+        suggestions.setVisibility(suggestionsVisibility);
         Runnable updateSelection = () -> {
             LocalTime time = selection.get();
             apply.setText(context.getString(R.string.care_time_apply, time.format(DISPLAY_TIME)));
@@ -71,7 +77,7 @@ final class CareTimeSheet {
         ColorStateList chipTint = new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{Color.rgb(250, 224, 140), Color.rgb(252, 237, 232)});
-        for (LocalTime time : CareRoutineTimeHistory.suggestions(context)) {
+        for (LocalTime time : suggestedTimes) {
             Chip chip = new Chip(dialog.getContext());
             chip.setId(View.generateViewId());
             chip.setTag(time);

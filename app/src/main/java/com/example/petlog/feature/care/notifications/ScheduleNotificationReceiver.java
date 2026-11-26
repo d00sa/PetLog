@@ -24,7 +24,8 @@ public final class ScheduleNotificationReceiver extends BroadcastReceiver {
 
     public static void sync(Context context, ScheduleRow row) {
         String account = CareGoalNotifications.account(context);
-        if (account == null || row.completedAt != null || row.remindAt == null
+        if (account == null || !CareGoalNotifications.isEnabled(context, CareGoalNotifications.SCHEDULE_CHANNEL)
+                || row.completedAt != null || row.remindAt == null
                 || row.reminderKind == null || !row.instant().isAfter(Instant.now())) return;
         Instant time = Instant.parse(row.remindAt);
         if (time.isAfter(Instant.now())) {
@@ -93,7 +94,8 @@ public final class ScheduleNotificationReceiver extends BroadcastReceiver {
             return;
         }
         String account = intent.getStringExtra("account");
-        if (account == null || !account.equals(CareGoalNotifications.account(context))) return;
+        if (account == null || !account.equals(CareGoalNotifications.account(context))
+                || !CareGoalNotifications.isEnabled(context, CareGoalNotifications.SCHEDULE_CHANNEL)) return;
         String pet = intent.getStringExtra("pet");
         String remind = intent.getStringExtra("remind");
         ReminderKind kind = ReminderKind.valueOf(intent.getStringExtra("kind"));

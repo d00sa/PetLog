@@ -83,6 +83,9 @@ public class DiaryCalendarFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
+        view.findViewById(R.id.btnProfile).setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.action_open_account_settings));
+
         viewModel = new ViewModelProvider(this).get(DiaryCalendarViewModel.class);
         // 화면이 다시 활성화되면 그동안 저장되거나 삭제된 산책 기록을 반영한다.
         WalkRepository.getInstance().getChangedWalkId().observe(

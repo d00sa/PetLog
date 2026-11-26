@@ -22,7 +22,10 @@ public final class ScheduleReminderWorker extends Worker {
         Context context = getApplicationContext();
         Data input = getInputData();
         String account = input.getString("account");
-        if (account == null || !account.equals(CareGoalNotifications.account(context))) return Result.success();
+        if (account == null || !account.equals(CareGoalNotifications.account(context))
+                || !CareGoalNotifications.isEnabled(context, CareGoalNotifications.SCHEDULE_CHANNEL)) {
+            return Result.success();
+        }
         try {
             ScheduleRow row = new CareScheduleRepository(context).findSchedule(
                     input.getString("id"), input.getString("pet"));

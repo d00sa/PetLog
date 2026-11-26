@@ -6,20 +6,27 @@ import android.content.SharedPreferences;
 import androidx.annotation.Nullable;
 
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.stream.Collectors;
 
-final class CareRoutineTimeHistory {
-    private static final List<LocalTime> DEFAULT_TIMES =
-            Arrays.asList(LocalTime.of(8, 30), LocalTime.of(16, 0), LocalTime.of(19, 30));
+import com.example.petlog.feature.care.ui.CarePreviewViewModel.Category;
+
+public final class CareRoutineTimeHistory {
+    private static final List<LocalTime> WALK_DEFAULTS =
+            Arrays.asList(LocalTime.of(8, 30), LocalTime.of(19, 0), LocalTime.of(21, 0));
+    private static final List<LocalTime> FOOD_DEFAULTS =
+            Arrays.asList(LocalTime.of(8, 0), LocalTime.of(20, 0));
     private static final int LIMIT = 3;
 
     private CareRoutineTimeHistory() {}
+
+    public static void clear(Context context) {
+        preferences(context).edit().clear().apply();
+    }
 
     static void record(Context context, @Nullable LocalTime time) {
         if (time == null) return;
@@ -29,16 +36,20 @@ final class CareRoutineTimeHistory {
         if (count < Integer.MAX_VALUE) preferences.edit().putInt(key, count + 1).apply();
     }
 
-    static List<LocalTime> suggestions(Context context) {
-        Set<LocalTime> times = new LinkedHashSet<>();
-        preferences(context).getAll().entrySet().stream()
+    static List<LocalTime> suggestions(Context context, Category category) {
+        List<LocalTime> times = preferences(context).getAll().entrySet().stream()
                 .filter(entry -> entry.getValue() instanceof Integer)
                 .sorted(Comparator.<Map.Entry<String, ?>>comparingInt(entry -> (Integer) entry.getValue())
                         .reversed().thenComparing(Map.Entry::getKey))
                 .limit(LIMIT)
-                .forEachOrdered(entry -> times.add(LocalTime.parse(entry.getKey())));
-        times.addAll(DEFAULT_TIMES);
-        return new ArrayList<>(times).subList(0, LIMIT);
+                .map(entry -> LocalTime.parse(entry.getKey()))
+                .collect(Collectors.toList());
+        if (!times.isEmpty()) return times;
+        switch (category) {
+            case WALK: return WALK_DEFAULTS;
+            case FOOD: return FOOD_DEFAULTS;
+            default: return Collections.emptyList();
+        }
     }
 
     private static SharedPreferences preferences(Context context) {
