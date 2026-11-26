@@ -114,7 +114,7 @@ public final class PetViewModel extends AndroidViewModel {
             List<PetProfile> updated = new ArrayList<>(profiles);
             String path = photo != null ? photo.toString() : removePhoto ? null : draft.profileImagePath;
             PetProfile preview = new PetProfile(draft.id, draft.name, draft.species, draft.breed,
-                    draft.birthDate, draft.breedSize, draft.weightKg, draft.adoptionDate, path);
+                    draft.birthDate, draft.breedSize, draft.weightKg, draft.adoptionDate, path, draft.strideLengthCm);
             if (editing) updated.replaceAll(profile -> profile.id.equals(draft.id) ? preview : profile);
             else updated.add(preview);
             selectedId = draft.id;

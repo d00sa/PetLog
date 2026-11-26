@@ -96,7 +96,7 @@ public class PetRegistrationApiTest {
     @Test
     public void registrationSendsOwnerAndAllProfileFields() throws IOException {
         PetProfile profile = new PetProfile(DOG_ID, "보리", "dog", "골든 리트리버",
-                "2020-02-29", "large", new BigDecimal("24.80"), "2020-03-01", PHOTO_PATH);
+                "2020-02-29", "large", new BigDecimal("24.80"), "2020-03-01", PHOTO_PATH, 83);
         Request request = api(new OkHttpClient()).insert(new PetApi.NewPet(OWNER_ID, profile)).request();
 
         assertEquals("POST", request.method());
@@ -115,6 +115,7 @@ public class PetRegistrationApiTest {
         assertEquals("골든 리트리버", body.get("breed").getAsString());
         assertEquals("large", body.get("breed_size").getAsString());
         assertEquals(new BigDecimal("24.80"), body.get("weight_kg").getAsBigDecimal());
+        assertEquals(83, body.get("stride_length_cm").getAsInt());
         assertEquals("2020-02-29", body.get("birth_date").getAsString());
         assertEquals("2020-03-01", body.get("adoption_date").getAsString());
         assertEquals(PHOTO_PATH, body.get("profile_image_path").getAsString());
@@ -135,14 +136,17 @@ public class PetRegistrationApiTest {
         assertEquals("eq." + PHOTO_PATH, remove.url().queryParameter("profile_image_path"));
         Buffer removal = new Buffer();
         remove.body().writeTo(removal);
-        assertTrue(JsonParser.parseString(removal.readUtf8()).getAsJsonObject()
-                .get("profile_image_path").isJsonNull());
+        JsonObject removalFields = JsonParser.parseString(removal.readUtf8()).getAsJsonObject();
+        assertTrue(removalFields.get("profile_image_path").isJsonNull());
+        assertTrue(removalFields.get("stride_length_cm").isJsonNull());
         assertEquals("is.null", PetProfileWriter.photoFilter(null));
 
-        Request editOnly = api.update("eq." + DOG_ID, "eq." + OWNER_ID, new PetApi.ProfileFields(profile)).request();
+        Request editOnly = api.update("eq." + DOG_ID, "eq." + OWNER_ID, PetProfileWriter.profileUpdate(profile)).request();
         Buffer oldFields = new Buffer();
         editOnly.body().writeTo(oldFields);
-        assertFalse(JsonParser.parseString(oldFields.readUtf8()).getAsJsonObject().has("profile_image_path"));
+        JsonObject editFields = JsonParser.parseString(oldFields.readUtf8()).getAsJsonObject();
+        assertFalse(editFields.has("profile_image_path"));
+        assertTrue(editFields.get("stride_length_cm").isJsonNull());
     }
 
     @Test
@@ -158,7 +162,7 @@ public class PetRegistrationApiTest {
     public void ownerLookupReadsMultipleRegisteredProfiles() throws IOException {
         String profiles = "["
                 + "{\"id\":\"" + DOG_ID + "\",\"name\":\"보리\",\"species\":\"dog\","
-                + "\"breed_size\":\"large\",\"weight_kg\":24.8,\"adoption_date\":\"2020-03-01\"},"
+                + "\"breed_size\":\"large\",\"weight_kg\":24.8,\"stride_length_cm\":83,\"adoption_date\":\"2020-03-01\"},"
                 + "{\"id\":\"" + CAT_ID + "\",\"name\":\"라떼\",\"species\":\"cat\","
                 + "\"breed_size\":\"small\",\"weight_kg\":3.2,\"adoption_date\":\"2021-04-15\"}]";
 
@@ -169,6 +173,7 @@ public class PetRegistrationApiTest {
             assertEquals("eq." + OWNER_ID, request.url().queryParameter("owner_id"));
             assertEquals("created_at.asc,id.asc", request.url().queryParameter("order"));
             assertTrue(request.url().queryParameter("select").contains("profile_image_path"));
+            assertTrue(request.url().queryParameter("select").contains("stride_length_cm"));
             return new okhttp3.Response.Builder()
                     .request(request)
                     .protocol(okhttp3.Protocol.HTTP_1_1)
@@ -183,7 +188,9 @@ public class PetRegistrationApiTest {
         assertNotNull(rows);
         assertEquals(2, rows.size());
         assertEquals(DOG_ID, rows.get(0).id);
+        assertEquals(Integer.valueOf(83), rows.get(0).strideLengthCm);
         assertEquals(CAT_ID, rows.get(1).id);
+        assertNull(rows.get(1).strideLengthCm);
         assertEquals("라떼", rows.get(1).name);
         assertEquals("cat", rows.get(1).species);
         assertEquals("small", rows.get(1).breedSize);

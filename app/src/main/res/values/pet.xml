@@ -123,4 +123,8 @@
     <string name="pet_delete_success">펫을 삭제했어요.</string>
     <string name="pet_delete_error">펫을 삭제하지 못했어요. 다시 시도해 주세요.</string>
     <string name="pet_delete_walk_pending">이 펫과의 산책을 먼저 저장하거나 취소해 주세요.</string>
+    <string name="pet_stride">보폭 (cm)</string>
+    <string name="pet_stride_default">기본값 %1$d cm</string>
+    <string name="pet_stride_help">평소 속도로 걸을 때 같은 앞발이 연속으로 땅에 닿는 두 지점 사이의 거리</string>
+    <string name="pet_stride_invalid">1~2,147,483,647 사이의 정수(cm)를 입력해 주세요.</string>
 </resources>

@@ -41,20 +41,22 @@ final class PetCatalog {
     }
 
     enum Size {
-        SMALL("small", R.string.pet_size_small, R.array.pet_dog_small, R.array.pet_cat_small),
-        MEDIUM("medium", R.string.pet_size_medium, R.array.pet_dog_medium, R.array.pet_cat_medium),
-        LARGE("large", R.string.pet_size_large, R.array.pet_dog_large, R.array.pet_cat_large);
+        SMALL("small", R.string.pet_size_small, R.array.pet_dog_small, R.array.pet_cat_small, 50),
+        MEDIUM("medium", R.string.pet_size_medium, R.array.pet_dog_medium, R.array.pet_cat_medium, 75),
+        LARGE("large", R.string.pet_size_large, R.array.pet_dog_large, R.array.pet_cat_large, 90);
 
         final String key;
         final int label;
         private final int dogBreeds;
         private final int catBreeds;
+        final int defaultDogStrideCm;
 
-        Size(String key, int label, int dogBreeds, int catBreeds) {
+        Size(String key, int label, int dogBreeds, int catBreeds, int defaultDogStrideCm) {
             this.key = key;
             this.label = label;
             this.dogBreeds = dogBreeds;
             this.catBreeds = catBreeds;
+            this.defaultDogStrideCm = defaultDogStrideCm;
         }
 
         String[] breeds(Context context, Species species) {
