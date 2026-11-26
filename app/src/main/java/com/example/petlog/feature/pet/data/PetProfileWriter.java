@@ -64,12 +64,12 @@ final class PetProfileWriter {
             Call<List<PetProfile>> write;
             if (!editing) {
                 PetProfile registration = new PetProfile(draft.id, draft.name, draft.species, draft.breed,
-                        draft.birthDate, draft.breedSize, draft.weightKg, draft.adoptionDate, path);
+                        draft.birthDate, draft.breedSize, draft.weightKg, draft.adoptionDate, path, draft.strideLengthCm);
                 write = pets.insert(new PetApi.NewPet(owner, registration));
             } else if (changePhoto) {
                 write = pets.updatePhoto(petFilter, ownerFilter, photoFilter(previous), photoUpdate(draft, path));
             } else {
-                write = pets.update(petFilter, ownerFilter, new PetApi.ProfileFields(draft));
+                write = pets.update(petFilter, ownerFilter, profileUpdate(draft));
             }
 
             SaveFailure failure;
@@ -200,8 +200,18 @@ final class PetProfileWriter {
         return path == null ? "is.null" : "eq." + path;
     }
 
-    static RequestBody photoUpdate(PetProfile draft, @Nullable String path) {
+    private static JsonObject editableFields(PetProfile draft) {
         JsonObject fields = new Gson().toJsonTree(new PetApi.ProfileFields(draft)).getAsJsonObject();
+        if (draft.strideLengthCm == null) fields.add("stride_length_cm", JsonNull.INSTANCE);
+        return fields;
+    }
+
+    static RequestBody profileUpdate(PetProfile draft) {
+        return RequestBody.create(editableFields(draft).toString(), JSON);
+    }
+
+    static RequestBody photoUpdate(PetProfile draft, @Nullable String path) {
+        JsonObject fields = editableFields(draft);
         if (path == null) fields.add("profile_image_path", JsonNull.INSTANCE);
         else fields.addProperty("profile_image_path", path);
         return RequestBody.create(fields.toString(), JSON);
@@ -218,6 +228,7 @@ final class PetProfileWriter {
         return Objects.equals(current.name, draft.name) && Objects.equals(current.species, draft.species)
                 && Objects.equals(current.breed, draft.breed) && Objects.equals(current.birthDate, draft.birthDate)
                 && Objects.equals(current.breedSize, draft.breedSize)
+                && Objects.equals(current.strideLengthCm, draft.strideLengthCm)
                 && Objects.equals(current.adoptionDate, draft.adoptionDate)
                 && (current.weightKg == null || draft.weightKg == null
                     ? Objects.equals(current.weightKg, draft.weightKg) : current.weightKg.compareTo(draft.weightKg) == 0);

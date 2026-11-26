@@ -10,6 +10,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -83,6 +84,71 @@ public class PetRegistrationScreenTest {
                 assertTrue(activity.findViewById(R.id.petEmpty).isShown());
             });
         }
+    }
+
+    @Test
+    public void strideDefaultsFollowSizeAndCustomValueSurvivesRecreationAndEditing() {
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            openEditor(screen);
+            fillProfile(screen, "보리", "24.80", R.string.pet_species_dog, R.string.pet_size_large, "골든 리트리버");
+            assertStrideHint(screen, 90);
+            changeSize(screen, R.string.pet_size_small);
+            assertStrideHint(screen, 50);
+            screen.onActivity(activity -> ((EditText) activity.findViewById(R.id.editPetStride)).setText("83"));
+            changeSize(screen, R.string.pet_size_medium);
+            screen.onActivity(activity -> assertText(activity, R.id.editPetStride, "83"));
+            changeSize(screen, R.string.pet_size_large);
+            screen.onActivity(activity -> select(activity.findViewById(R.id.editPetBreed), "골든 리트리버"));
+            idle();
+            selectDate(screen, R.id.editPetBirthFields, LocalDate.of(2020, 2, 29));
+            selectDate(screen, R.id.editPetAdoptionFields, LocalDate.of(2020, 3, 1));
+            screen.recreate();
+
+            screen.onActivity(activity -> {
+                EditText stride = activity.findViewById(R.id.editPetStride);
+                assertEquals("83", stride.getText().toString());
+                for (String invalid : new String[] {"0", "-1", "1.5", "2147483648"}) {
+                    stride.setText(invalid);
+                    activity.findViewById(R.id.petSave).performClick();
+                    assertDestination(activity, R.id.petEditorFragment);
+                    assertFieldError(activity, R.id.editPetStrideField, R.string.pet_stride_invalid);
+                }
+                stride.setText("83");
+                activity.findViewById(R.id.petSave).performClick();
+            });
+            screen.onActivity(activity -> {
+                assertDestination(activity, R.id.petFragment);
+                assertNull(activity.findViewById(R.id.editPetStride));
+                activity.findViewById(R.id.petEdit).performClick();
+            });
+            screen.onActivity(activity -> {
+                assertText(activity, R.id.editPetStride, "83");
+                ((EditText) activity.findViewById(R.id.editPetStride)).setText("");
+                activity.findViewById(R.id.petSave).performClick();
+            });
+            screen.onActivity(activity -> activity.findViewById(R.id.petEdit).performClick());
+            changeSize(screen, R.string.pet_size_medium);
+            assertStrideHint(screen, 75);
+            screen.onActivity(activity -> {
+                assertText(activity, R.id.editPetStride, "");
+                select(activity.findViewById(R.id.editPetSpecies), activity.getString(R.string.pet_species_cat));
+            });
+            idle();
+            screen.onActivity(activity -> assertEquals(View.GONE,
+                    activity.findViewById(R.id.editPetStrideGroup).getVisibility()));
+        }
+    }
+
+    private static void changeSize(ActivityScenario<MainActivity> screen, int size) {
+        screen.onActivity(activity -> select(activity.findViewById(R.id.editPetSize), activity.getString(size)));
+        idle();
+    }
+
+    private static void assertStrideHint(ActivityScenario<MainActivity> screen, int cm) {
+        screen.onActivity(activity -> {
+            EditText stride = activity.findViewById(R.id.editPetStride);
+            assertEquals(activity.getString(R.string.pet_stride_default, cm), stride.getHint().toString());
+        });
     }
 
     @Test
