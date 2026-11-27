@@ -9,7 +9,7 @@ import com.example.petlog.R;
 import java.util.Arrays;
 import java.util.Locale;
 
-final class PetCatalog {
+public final class PetCatalog {
     enum Species {
         DOG("dog", R.string.pet_species_dog), CAT("cat", R.string.pet_species_cat);
 
@@ -76,6 +76,14 @@ final class PetCatalog {
             }
         }
         return null;
+    }
+
+    @Nullable
+    public static Integer defaultDogStrideCm(
+            Context context, String storedSize, String speciesValue, String breed) {
+        if (Species.fromValue(speciesValue) != Species.DOG) return null;
+        Size size = sizeFor(context, storedSize, speciesValue, breed);
+        return size == null ? null : size.defaultDogStrideCm;
     }
 
     private PetCatalog() {}

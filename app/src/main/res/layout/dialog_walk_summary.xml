@@ -58,27 +58,8 @@
                 android:textColor="#795A49"
                 android:textSize="12sp" />
         </LinearLayout>
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/walk_summary_pets_list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_walk_summary_tab_track"
-            android:visibility="gone"
-            app:tabGravity="center"
-            app:tabBackground="@drawable/bg_walk_summary_tab"
-            app:tabIndicatorColor="@android:color/transparent"
-            app:tabMode="auto"
-            app:tabSelectedTextColor="#623B29"
-            app:tabTextColor="#795A49" />
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal"><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="10dp" android:background="@drawable/bg_walk_secondary" android:orientation="vertical" android:padding="12dp">
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk_flame" android:drawablePadding="6dp" android:text="@string/walk_calories_label" android:textColor="#5C524F" android:textSize="13sp" />
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_calories_text" android:layout_marginTop="4dp" android:text="@string/walk_summary_unmeasured" android:textColor="#382F2D" android:textSize="18sp" android:textStyle="bold" />
-</LinearLayout><LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"  android:background="@drawable/bg_walk_secondary" android:orientation="vertical" android:padding="12dp">
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:drawableStart="@drawable/ic_walk" android:drawablePadding="6dp" android:text="@string/walk_steps_label" android:textColor="#5C524F" android:textSize="13sp" />
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_steps_text" android:layout_marginTop="4dp" android:text="@string/walk_summary_unmeasured" android:textColor="#382F2D" android:textSize="18sp" android:textStyle="bold" />
-</LinearLayout></LinearLayout>
+        <include layout="@layout/item_walk_pet_metrics_panel" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/walk_summary_status" android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite" android:textColor="#944A00" android:visibility="gone" />
         <com.google.android.material.button.MaterialButton android:id="@+id/walk_summary_save_button" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="54dp"

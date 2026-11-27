@@ -9,6 +9,7 @@
     <string name="walk_record_list_empty">표시할 산책 기록이 없어요.</string>
     <string name="walk_summary_pet_activity">강아지별 활동</string>
     <string name="walk_summary_pet_activity_count">%1$d마리</string>
+    <string name="walk_metrics_pager_position">%1$d/%2$d</string>
     <string name="walk_summary_unmeasured">-</string>
     <string name="walk_summary_distance_value">%1$.2f km</string>
     <string name="walk_summary_complete_badge">산책 완료</string>
@@ -28,7 +29,12 @@
     <string name="walk_distance_label">이동 거리 · km</string>
     <string name="walk_live_distance_label">이동 거리</string>
     <string name="walk_calories_label">소모 칼로리 · kcal</string>
+    <string name="walk_estimated_calories_label">추정 소모 칼로리</string>
+    <string name="walk_estimated_calories_value">%1$.1f kcal</string>
     <string name="walk_steps_label">걸음 수 · 보</string>
+    <string name="walk_estimated_steps_label">추정 걸음 수</string>
+    <string name="walk_estimated_steps_value">%1$s보</string>
+    <string name="walk_participant_placeholder">반려견 %1$d</string>
     <string name="walk_battery_placeholder">배터리 —</string>
     <string name="walk_battery_percentage">배터리 %1$d%%</string>
     <string name="walk_battery_percent_value">%1$d%%</string>

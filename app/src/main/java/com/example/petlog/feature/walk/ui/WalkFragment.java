@@ -1,5 +1,6 @@
 package com.example.petlog.feature.walk.ui;
 import com.example.petlog.feature.pet.ui.PetViewModel;
+import com.example.petlog.feature.pet.ui.PetCatalog;
 import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
 import android.Manifest;
@@ -24,6 +25,9 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.tabs.TabLayout;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.Set;
 import android.os.Bundle;
 import android.os.BatteryManager;
@@ -69,6 +73,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.text.DateFormat;
+import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -578,10 +583,10 @@ public class WalkFragment extends Fragment {
         dialog.show();
         selection.findViewById(R.id.walk_pet_selection_cancel).setOnClickListener(v -> dialog.dismiss());
 
-        Set<String> selectedPetIds = new LinkedHashSet<>();
+        Map<String, WalkRepository.PetChoice> selectedPets = new LinkedHashMap<>();
         Button startButton = selection.findViewById(R.id.walk_pet_selection_start);
         startButton.setOnClickListener(v -> {
-            if (!selectedPetIds.isEmpty() && startWalk(new ArrayList<>(selectedPetIds))) {
+            if (!selectedPets.isEmpty() && startWalk(selectedPets)) {
                 dialog.dismiss();
             }
         });
@@ -611,10 +616,10 @@ public class WalkFragment extends Fragment {
                 choice.setOnClickListener(v -> checkBox.toggle());
                 checkBox.setOnCheckedChangeListener((button, checked) -> {
                     // 이름이 같은 반려견도 ID로 구분한다.
-                    if (checked) selectedPetIds.add(pet.id);
-                    else selectedPetIds.remove(pet.id);
+                    if (checked) selectedPets.put(pet.id, pet);
+                    else selectedPets.remove(pet.id);
                     choice.setSelected(checked);
-                    int count = selectedPetIds.size();
+                    int count = selectedPets.size();
                     startButton.setEnabled(count > 0);
                     startButton.setText(count == 0 ? getString(R.string.walk_start_action)
                             : getString(R.string.walk_pet_selection_start_count, count));
@@ -628,7 +633,7 @@ public class WalkFragment extends Fragment {
             }
             selectAllButton.setEnabled(true);
             selectAllButton.setOnClickListener(v -> {
-                boolean selectAll = selectedPetIds.size() < choices.size();
+                boolean selectAll = selectedPets.size() < choices.size();
                 for (MaterialCheckBox choice : choices) choice.setChecked(selectAll);
             });
         }, () -> {
@@ -636,7 +641,7 @@ public class WalkFragment extends Fragment {
         });
     }
 
-    private boolean startWalk(ArrayList<String> petIds) {
+    private boolean startWalk(Map<String, WalkRepository.PetChoice> selectedPets) {
         // Service를 실행하기 전에 위치 권한을 확인
         boolean fineGranted = requireContext().checkSelfPermission(
         Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -653,7 +658,18 @@ public class WalkFragment extends Fragment {
 
         // 실행할 Service를 지정
         Intent intent = new Intent(requireContext(), WalkTrackingService.class);
-        intent.putStringArrayListExtra(WalkTrackingService.EXTRA_PET_IDS, petIds);
+        intent.putStringArrayListExtra(WalkTrackingService.EXTRA_PET_IDS,
+                new ArrayList<>(selectedPets.keySet()));
+        // 선택한 반려견별 입력값을 확정해서 Service에 전달한다.
+        Bundle measurements = new Bundle();
+        for (WalkRepository.PetChoice pet : selectedPets.values()) {
+            Integer defaultStride = PetCatalog.defaultDogStrideCm(
+                    requireContext(), pet.size, pet.species, pet.breed);
+            WalkPetMeasurements values = WalkPetMeasurements.resolve(
+                    pet.strideCm, defaultStride, pet.weightKg);
+            measurements.putBundle(pet.id, values.toBundle());
+        }
+        intent.putExtra(WalkTrackingService.EXTRA_PET_MEASUREMENTS, measurements);
 
         try {
             // Android에 Service 시작을 요청
@@ -725,6 +741,51 @@ public class WalkFragment extends Fragment {
         String breedLabel = displayed == null ? "" : displayed.breed;
         breed.setText(breedLabel);
         breed.setVisibility(breedLabel.isEmpty() ? View.GONE : View.VISIBLE);
+        bindActivePetMetricsPanel(view, activeIds);
+    }
+
+    private void bindActivePetMetricsPanel(View view, List<String> activeIds) {
+        WalkPetMetricsPanel panel = view.findViewById(R.id.walk_pet_metrics_panel);
+        View heading = panel.findViewById(R.id.walk_metrics_pager_heading);
+        TextView name = panel.findViewById(R.id.walk_metrics_pager_pet_name);
+        TextView position = panel.findViewById(R.id.walk_metrics_pager_position);
+        heading.setVisibility(activeIds.isEmpty() ? View.GONE : View.VISIBLE);
+        position.setVisibility(activeIds.size() > 1 ? View.VISIBLE : View.GONE);
+
+        String selectedPetId = _viewModel.getMetricsPetId();
+        int selectedIndex = Math.max(0, activeIds.indexOf(selectedPetId));
+        panel.setPages(activeIds.size(), selectedIndex, index -> {
+            String id = activeIds.get(index);
+            _viewModel.selectMetricsPet(id);
+            name.setText(participantLabel(bannerPets, id, index));
+            position.setText(getString(
+                    R.string.walk_metrics_pager_position, index + 1, activeIds.size()));
+            renderActivePetMetrics(view);
+        });
+        if (activeIds.isEmpty()) renderActivePetMetrics(view);
+    }
+
+    private String participantLabel(List<WalkRepository.PetChoice> pets, String id, int index) {
+        for (WalkRepository.PetChoice pet : pets) {
+            if (id.equals(pet.id)) return pet.name;
+        }
+        return getString(R.string.walk_participant_placeholder, index + 1);
+    }
+
+    private void renderActivePetMetrics(View view) {
+        renderPetMetrics(view.findViewById(R.id.walk_step_count_text),
+                view.findViewById(R.id.walk_calories_text), _viewModel.getSelectedPetEstimate());
+    }
+
+    private void renderPetMetrics(
+            TextView stepsText, TextView caloriesText, @Nullable WalkPetEstimate estimate) {
+        Long steps = estimate == null ? null : estimate.steps;
+        stepsText.setText(steps == null ? getString(R.string.walk_metric_placeholder)
+                : getString(R.string.walk_estimated_steps_value,
+                        NumberFormat.getIntegerInstance().format(steps)));
+        Double calories = estimate == null ? null : estimate.caloriesKcal;
+        caloriesText.setText(calories == null ? getString(R.string.walk_metric_placeholder)
+                : getString(R.string.walk_estimated_calories_value, calories));
     }
 
     private void observeWalkingState(View view) {
@@ -763,6 +824,7 @@ public class WalkFragment extends Fragment {
             styledLabel.setSpan(new android.text.style.RelativeSizeSpan(14f / 30f),
                     label.length() - 2, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             distanceText.setText(styledLabel);
+            renderActivePetMetrics(view);
         });
 
         // 좌표 목록이 변경되면 실행
@@ -821,10 +883,7 @@ public class WalkFragment extends Fragment {
                 com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         _summaryDialog.show();
 
-        bindSummaryPets(_summaryDialog, summaryView.findViewById(R.id.walk_summary_heading),
-                summaryView.findViewById(R.id.walk_summary_pets_text),
-                summaryView.findViewById(R.id.walk_summary_pets_list),
-                record.getPetIds());
+        bindSummaryPets(_summaryDialog, summaryView, record);
         bindSummaryMap(_summaryDialog, summaryView.findViewById(R.id.walk_summary_map_container),
                 record.getRoute());
 
@@ -1095,7 +1154,9 @@ public class WalkFragment extends Fragment {
                 return;
             }
 
-            bindRecordPets(recordView, _viewModel.getRecordPetNames(result, petId));
+            bindRecordPets(recordView, _viewModel.getRecordPets(result, petId));
+
+            if (!result.has("route") || !result.get("route").isJsonArray()) return;
 
             // 경로가 먼저 도착해도 지도 준비가 끝난 뒤 그리도록 요청
             recordMapView.getMapAsync(map -> {
@@ -1118,15 +1179,15 @@ public class WalkFragment extends Fragment {
         return routeObserver;
     }
 
-    private void bindRecordPets(View recordView, List<String> names) {
+    private void bindRecordPets(View recordView, List<WalkRepository.RecordPet> pets) {
         TextView status = recordView.findViewById(R.id.walk_record_pets_status);
-        TabLayout tabs = recordView.findViewById(R.id.walk_record_pet_tabs);
         TextView count = recordView.findViewById(R.id.walk_record_pets_count);
         TextView companions = recordView.findViewById(R.id.walk_record_companions);
-        tabs.removeAllTabs();
-        for (String name : names) {
-            tabs.addTab(tabs.newTab().setText(name));
+        List<String> names = new ArrayList<>();
+        for (WalkRepository.RecordPet pet : pets) {
+            names.add(pet.name);
         }
+        bindPetMetricTabs(recordView, names, index -> pets.get(index).estimate);
         boolean hasNames = !names.isEmpty();
         status.setText(R.string.walk_record_pets_unavailable);
         status.setVisibility(hasNames ? View.GONE : View.VISIBLE);
@@ -1135,35 +1196,60 @@ public class WalkFragment extends Fragment {
                 ? getString(R.string.walk_record_companions, android.text.TextUtils.join(" · ", names))
                 : "");
         companions.setVisibility(hasNames ? View.VISIBLE : View.GONE);
-        tabs.setVisibility(hasNames ? View.VISIBLE : View.GONE);
     }
 
-    private void bindSummaryPets(android.app.Dialog dialog, TextView heading, TextView petsText,
-                                 TabLayout petTabs, List<String> petIds) {
+    private void bindSummaryPets(android.app.Dialog dialog, View summaryView, WalkRecord record) {
+        TextView heading = summaryView.findViewById(R.id.walk_summary_heading);
+        TextView petsText = summaryView.findViewById(R.id.walk_summary_pets_text);
+        List<String> petIds = record.getPetIds();
         petsText.setText(getString(R.string.walk_summary_pet_activity_count, petIds.size()));
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < petIds.size(); i++) {
+            names.add(participantLabel(bannerPets, petIds.get(i), i));
+        }
+        bindPetMetricTabs(summaryView, names, index -> record.getPetEstimates().get(petIds.get(index)));
+        TabLayout tabs = summaryView.findViewById(R.id.walk_summary_pet_tabs);
         _viewModel.loadWalkPetChoices(requireContext(), pets -> {
             if (!dialog.isShowing() || getView() == null) return;
-            List<String> names = new ArrayList<>();
-            for (String id : petIds) {
-                for (WalkRepository.PetChoice pet : pets) {
-                    if (id.equals(pet.id)) {
-                        names.add(pet.name);
-                        break;
-                    }
-                }
+            for (int i = 0; i < petIds.size(); i++) {
+                names.set(i, participantLabel(pets, petIds.get(i), i));
+                tabs.getTabAt(i).setText(names.get(i));
             }
-            if (!names.isEmpty() && names.size() == petIds.size()) {
-                String headingName = names.size() == 1 ? names.get(0)
-                        : getString(R.string.walk_banner_multiple_pets, names.get(0), names.size() - 1);
+            if (!petIds.isEmpty()) {
+                String firstName = names.get(0);
+                String headingName = petIds.size() == 1 ? firstName
+                        : getString(R.string.walk_banner_multiple_pets, firstName, petIds.size() - 1);
                 heading.setText(getString(R.string.walk_summary_pet_heading, headingName));
-                for (String name : names) {
-                    petTabs.addTab(petTabs.newTab().setText(name));
-                }
-                petTabs.setVisibility(View.VISIBLE);
             }
         }, () -> {
             // 이름 조회에 실패해도 참여 수를 표시하고 저장할 수 있다.
         });
+    }
+
+    private void bindPetMetricTabs(View dialogView, List<String> names,
+                                   IntFunction<WalkPetEstimate> estimateAt) {
+        TabLayout tabs = dialogView.findViewById(R.id.walk_summary_pet_tabs);
+        TextView steps = dialogView.findViewById(R.id.walk_summary_pet_steps);
+        TextView calories = dialogView.findViewById(R.id.walk_summary_pet_calories);
+        tabs.clearOnTabSelectedListeners();
+        tabs.removeAllTabs();
+        tabs.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
+        renderPetMetrics(steps, calories, null);
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                renderPetMetrics(steps, calories, estimateAt.apply(tab.getPosition()));
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {}
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {}
+        });
+        for (String name : names) {
+            tabs.addTab(tabs.newTab().setText(name));
+        }
     }
 
     private void bindSummaryMap(android.app.Dialog dialog, FrameLayout container, List<LatLng> points) {
@@ -1334,7 +1420,7 @@ public class WalkFragment extends Fragment {
         View filters = view.findViewById(R.id.walk_records_filters);
         View listLoading = view.findViewById(R.id.walk_records_loading);
         ChipGroup filterGroup = view.findViewById(R.id.walk_records_filter_group);
-        Chip allChip = addRecordFilterChip(filterGroup, getString(R.string.walk_records_filter_all), null);
+        Chip allChip = addPetChip(filterGroup, getString(R.string.walk_records_filter_all), null);
         filterGroup.check(allChip.getId());
         recordFilterPetId = null;
         filterGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
@@ -1377,7 +1463,7 @@ public class WalkFragment extends Fragment {
             int checked = allChip.getId();
             filters.removeViews(1, filters.getChildCount() - 1);
             for (WalkRepository.PetChoice pet : pets) {
-                Chip choice = addRecordFilterChip(filters, pet.name, pet.id);
+                Chip choice = addPetChip(filters, pet.name, pet.id);
                 if (pet.id.equals(selectedPet)) checked = choice.getId();
             }
             filters.check(checked);
@@ -1394,7 +1480,7 @@ public class WalkFragment extends Fragment {
         }
     }
 
-    private Chip addRecordFilterChip(ChipGroup group, String label, String petId) {
+    private Chip addPetChip(ChipGroup group, String label, String petId) {
         Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_walk_record_filter, group, false);
         chip.setId(View.generateViewId());
         chip.setText(label);
@@ -1453,7 +1539,8 @@ public class WalkFragment extends Fragment {
                         return;
 
                     // Repository에서 배열 여부를 검사한 경로의 좌표 수 확인
-                    int pointCount = result.getAsJsonArray("route").size();
+                    JsonElement route = result.get("route");
+                    int pointCount = route != null && route.isJsonArray() ? route.getAsJsonArray().size() : 0;
 
                     Log.d("WalkRoute", "조회된 경로 좌표 수: " + pointCount);
                 }

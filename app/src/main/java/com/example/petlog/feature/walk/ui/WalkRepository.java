@@ -15,16 +15,21 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import android.util.Log;
 
 import retrofit2.Call;
+import okhttp3.MediaType;
+import okhttp3.RequestBody;
 import retrofit2.Callback;
 import retrofit2.Response;
 import java.util.UUID;
@@ -61,9 +66,30 @@ public class WalkRepository {
     private final MutableLiveData<SaveState> _saveState = new MutableLiveData<>(SaveState.IDLE);
 
     private List<String> activePetIds = Collections.emptyList();
+    private Map<String, WalkPetMeasurements> activePetMeasurements = Collections.emptyMap();
 
     public List<String> getActivePetIds() {
         return activePetIds;
+    }
+
+    public Map<String, WalkPetMeasurements> getActivePetMeasurements() {
+        return activePetMeasurements;
+    }
+
+    public Map<String, WalkPetEstimate> getActivePetEstimates() {
+        // 거리 갱신 후 읽을 때마다 최신 누적 거리로 계산한다.
+        return Collections.unmodifiableMap(estimateActivePets(_distanceMeters.getValue()));
+    }
+
+    private Map<String, WalkPetEstimate> estimateActivePets(double distanceMeters) {
+        Map<String, WalkPetEstimate> estimates = new LinkedHashMap<>();
+        for (String petId : activePetIds) {
+            WalkPetMeasurements measurements = activePetMeasurements.get(petId);
+            Integer strideCm = measurements == null ? null : measurements.strideCm;
+            Double weightKg = measurements == null ? null : measurements.weightKg;
+            estimates.put(petId, WalkPetEstimate.fromDistance(distanceMeters, strideCm, weightKg));
+        }
+        return estimates;
     }
 
     public boolean hasUnfinishedWalkFor(String petId) {
@@ -76,11 +102,20 @@ public class WalkRepository {
         final String id;
         final String name;
         final String breed;
+        final String species;
+        final String size;
+        final Integer strideCm;
+        final Double weightKg;
 
-        PetChoice(String id, String name, String breed) {
+        PetChoice(String id, String name, String breed, String species, String size,
+                  Integer strideCm, Double weightKg) {
             this.id = id;
             this.name = name;
             this.breed = breed;
+            this.species = species;
+            this.size = size;
+            this.strideCm = strideCm;
+            this.weightKg = weightKg;
         }
     }
 
@@ -167,8 +202,13 @@ public class WalkRepository {
 
     // 새 산책의 시간 측정 기준을 기록
     public void startTimeRecording(List<String> petIds) {
+        startTimeRecording(petIds, Collections.emptyMap());
+    }
+
+    public void startTimeRecording(List<String> petIds, Map<String, WalkPetMeasurements> measurements) {
         // 선택창의 변경과 무관하게 현재 산책 참여 목록을 유지한다.
         activePetIds = Collections.unmodifiableList(new ArrayList<>(petIds));
+        activePetMeasurements = Collections.unmodifiableMap(new LinkedHashMap<>(measurements));
         // 새 산책이므로 이전 결과를 초기화
         _finalElapsedMillis = 0L;
 
@@ -208,7 +248,11 @@ public class WalkRepository {
         _finalElapsedMillis = getElapsedMillis();
         _timeRecording = false;
         List<String> completedPetIds = activePetIds;
+        double finalDistanceMeters = _distanceMeters.getValue();
+        // 산책 상태를 비우기 전에 반려견마다 최종 거리로 추정값을 확정한다.
+        Map<String, WalkPetEstimate> completedPetEstimates = estimateActivePets(finalDistanceMeters);
         activePetIds = Collections.emptyList();
+        activePetMeasurements = Collections.emptyMap();
 
         // 정상 종료나 서비스 오류로 측정이 끝나면 화면 상태도 함께 변경
         _walking.setValue(false);
@@ -218,9 +262,10 @@ public class WalkRepository {
                 _startedAtMillis.getValue(),
                 endedAtMillis,
                 _finalElapsedMillis,
-                _distanceMeters.getValue(),
+                finalDistanceMeters,
                 _route.getValue(),
-                completedPetIds
+                completedPetIds,
+                completedPetEstimates
         );
 
         // 새 기록에는 이전 기록의 성공·실패 상태를 적용X
@@ -245,7 +290,7 @@ public class WalkRepository {
 
         _saveState.setValue(SaveState.SAVING);
         try {
-            createWalkApi(context).saveWalkWithPets(createWalkBody(record))
+            createWalkApi(context).saveWalkWithPetsV2(createWalkBody(record))
                     .enqueue(new Callback<JsonPrimitive>() {
                         @Override
                         public void onResponse(Call<JsonPrimitive> call, Response<JsonPrimitive> response) {
@@ -518,23 +563,56 @@ public class WalkRepository {
         }
     }
 
-    List<String> getRecordPetNames(JsonObject detail, String petId) {
-        List<String> names = new ArrayList<>();
-        if (detail == null) return names;
+    static final class RecordPet {
+        final String id;
+        final String name;
+        final WalkPetEstimate estimate;
+
+        RecordPet(String id, String name, WalkPetEstimate estimate) {
+            this.id = id;
+            this.name = name;
+            this.estimate = estimate;
+        }
+    }
+
+    List<RecordPet> getRecordPets(JsonObject detail, String petId) {
+        List<RecordPet> pets = new ArrayList<>();
+        if (detail == null) return pets;
 
         JsonElement links = detail.get("walk_pets");
-        if (links == null || !links.isJsonArray()) return names;
+        if (links == null || !links.isJsonArray()) return pets;
 
         for (JsonElement participant : links.getAsJsonArray()) {
             if (!participant.isJsonObject()) continue;
             JsonObject link = participant.getAsJsonObject();
             JsonElement linkedId = link.get("pet_id");
-            if (petId != null && (linkedId == null || !linkedId.isJsonPrimitive()
-                    || !petId.equals(linkedId.getAsString()))) continue;
+            if (linkedId == null || !linkedId.isJsonPrimitive()
+                    || !linkedId.getAsJsonPrimitive().isString()) continue;
+            String id = linkedId.getAsString();
+            if (id.isEmpty() || (petId != null && !petId.equals(id))) continue;
             String name = readPetName(link.get("pet"));
-            if (name != null) names.add(name);
+            if (name == null) continue;
+            Long steps = readStoredSteps(link.get("est_steps"));
+            JsonElement storedCalories = link.get("est_kcal");
+            Double calories = isJsonNumber(storedCalories) ? storedCalories.getAsDouble() : null;
+            if (calories != null && (!Double.isFinite(calories) || calories < 0)) calories = null;
+            pets.add(new RecordPet(id, name, new WalkPetEstimate(steps, calories)));
         }
-        return names;
+        return pets;
+    }
+
+    private static Long readStoredSteps(JsonElement value) {
+        if (!isJsonNumber(value)) return null;
+        try {
+            BigDecimal steps = value.getAsBigDecimal();
+            return steps.signum() < 0 ? null : steps.longValueExact();
+        } catch (ArithmeticException | NumberFormatException error) {
+            return null;
+        }
+    }
+
+    private static boolean isJsonNumber(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
     }
 
     private String readPetName(JsonElement pet) {
@@ -591,19 +669,16 @@ public class WalkRepository {
 
                             JsonObject result = records.get(0);
 
-                            // 응답이 요청한 기록이고 경로가 배열인지 확인
+                            // 경로가 없는 기록도 참여 반려견의 추정값은 표시한다.
                             if (result == null
                                     || !result.has("id")
                                     || !result.get("id").isJsonPrimitive()
-                                    || !recordId.equals(result.get("id").getAsString())
-                                    || !result.has("route")
-                                    || !result.get("route").isJsonArray()) {
-
-                                _recordsError.setValue("저장된 경로 정보가 없습니다.");
+                                    || !recordId.equals(result.get("id").getAsString())) {
+                                _recordsError.setValue("산책 기록을 불러오지 못했습니다.");
                                 return;
                             }
 
-                            // 기록 ID와 경로 배열을 함께 보관
+                            // 경로와 참여 반려견 정보가 담긴 상세 응답을 보관
                             _selectedRecordRoute.setValue(result);
                         }
 
@@ -634,16 +709,22 @@ public class WalkRepository {
 
     // 완료 기록을 DB에 전송할 JSON으로 변환
     // 지금은 시작·종료 시각부터 구성
-    private JsonObject createWalkBody(WalkRecord record) {
+    private RequestBody createWalkBody(WalkRecord record) {
         JsonObject body = new JsonObject();
 
         // DB 기본값 유무에 의존하지 않고 기록 ID를 전달
         body.addProperty("p_walk_id", record.getId());
-        JsonArray petIds = new JsonArray();
+        JsonArray participants = new JsonArray();
+        // 첫 반려견 ID는 RPC에서 기존 호환용 walks.pet_id로도 사용한다.
         for (String petId : record.getPetIds()) {
-            petIds.add(petId);
+            WalkPetEstimate estimate = record.getPetEstimates().get(petId);
+            JsonObject participant = new JsonObject();
+            participant.addProperty("pet_id", petId);
+            participant.addProperty("est_steps", estimate == null ? null : estimate.steps);
+            participant.addProperty("est_kcal", estimate == null ? null : estimate.caloriesKcal);
+            participants.add(participant);
         }
-        body.add("p_pet_ids", petIds);
+        body.add("p_participants", participants);
 
         // 밀리초로 기록한 시작 시각을 UTC 날짜·시간 문자열로 변환
         body.addProperty("p_started_at",
@@ -678,7 +759,8 @@ public class WalkRepository {
         // 문자열이 아닌 JSON 배열 자체를 route에 넣기
         body.add("p_route", routeArray);
 
-        return body;
+        // JSON을 그대로 보내 계산값이 없는 필드의 null도 유지한다.
+        return RequestBody.create(body.toString(), MediaType.get("application/json"));
     }
 
     private static List<PetChoice> petChoices(List<JsonObject> pets) {
@@ -688,7 +770,16 @@ public class WalkRepository {
                     && pet.has("name") && !pet.get("name").isJsonNull()) {
                 String breed = pet.has("breed") && !pet.get("breed").isJsonNull()
                         ? pet.get("breed").getAsString().trim() : "";
-                choices.add(new PetChoice(pet.get("id").getAsString(), pet.get("name").getAsString(), breed));
+                JsonElement stride = pet.get("stride_length_cm");
+                JsonElement weight = pet.get("weight_kg");
+                JsonElement species = pet.get("species");
+                JsonElement size = pet.get("breed_size");
+                choices.add(new PetChoice(
+                        pet.get("id").getAsString(), pet.get("name").getAsString(), breed,
+                        species != null && !species.isJsonNull() ? species.getAsString() : null,
+                        size != null && !size.isJsonNull() ? size.getAsString() : null,
+                        stride != null && !stride.isJsonNull() ? stride.getAsInt() : null,
+                        weight != null && !weight.isJsonNull() ? weight.getAsDouble() : null));
             }
         }
         return choices;
