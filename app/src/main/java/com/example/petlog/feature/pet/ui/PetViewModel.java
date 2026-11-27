@@ -16,10 +16,9 @@ import com.example.petlog.feature.pet.data.PetRepository;
 import com.example.petlog.feature.pet.data.PetRepository.Error;
 import com.example.petlog.feature.walk.ui.WalkRepository;
 
-import java.time.DayOfWeek;
+import com.example.petlog.feature.pet.data.WalkStats;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,17 +28,15 @@ public final class PetViewModel extends AndroidViewModel {
     enum Status { LOADING, EMPTY, READY, ERROR }
     enum SaveStatus { IDLE, SAVING, DONE, ERROR, DELETING, DELETED, DELETE_ERROR }
 
-    static final int WALK_COUNT_LOADING = -1;
-    static final int WALK_COUNT_ERROR = -2;
 
     private final MutableLiveData<Status> status = new MutableLiveData<>();
     private final MutableLiveData<SaveStatus> saveStatus = new MutableLiveData<>(SaveStatus.IDLE);
     private final MutableLiveData<PetProfile> selected = new MutableLiveData<>();
     private final MutableLiveData<String> deletedPetId = new MutableLiveData<>();
     private final PetRepository repository;
-    private final MutableLiveData<Integer> weeklyWalks = new MutableLiveData<>(WALK_COUNT_LOADING);
+    private final MutableLiveData<WalkStats> walkStats = new MutableLiveData<>();
     private int walkRequestVersion;
-    private String loadingWalkCountFor;
+    private boolean monthly;
     private List<PetProfile> profiles = Collections.emptyList();
     private String selectedId;
     private Error loadError;
@@ -58,7 +55,8 @@ public final class PetViewModel extends AndroidViewModel {
     boolean editingBusy() {
         return saveStatus.getValue() == SaveStatus.SAVING || saveStatus.getValue() == SaveStatus.DELETING;
     }
-    LiveData<Integer> weeklyWalks() { return weeklyWalks; }
+    LiveData<WalkStats> walkStats() { return walkStats; }
+    boolean isMonthly() { return monthly; }
     List<PetProfile> profiles() { return profiles; }
     Error loadError() { return loadError; }
     Error saveError() { return saveError; }
@@ -178,31 +176,29 @@ public final class PetViewModel extends AndroidViewModel {
     void select(PetProfile profile) {
         selectedId = profile.id;
         selected.setValue(profile);
-        refreshWeeklyWalks();
+        refreshWalkStats();
     }
 
-    void refreshWeeklyWalks() {
-        if (selectedId == null || selectedId.equals(loadingWalkCountFor)) return;
-        if (BuildConfig.LOCAL_PREVIEW) {
-            weeklyWalks.setValue(0);
-            return;
-        }
-        ZoneId zone = ZoneId.systemDefault();
-        // 기기 시간대의 월요일 자정을 기준으로 주간 범위를 정한 뒤 서버에 UTC 시각으로 보냅니다.
-        LocalDate monday = LocalDate.now(zone).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    void setMonthly(boolean value) {
+        if (monthly == value) return;
+        monthly = value;
+        refreshWalkStats();
+    }
+
+    void refreshWalkStats() {
         String petId = selectedId;
         int version = ++walkRequestVersion;
-        loadingWalkCountFor = petId;
-        weeklyWalks.setValue(WALK_COUNT_LOADING);
-        repository.countWalks(petId, monday.atStartOfDay(zone).toInstant(),
-                monday.plusWeeks(1).atStartOfDay(zone).toInstant(), count -> {
-                    // 반려동물을 연속으로 전환할 때 늦게 도착한 이전 응답은 무시합니다.
-                    if (version != walkRequestVersion) return;
-                    loadingWalkCountFor = null;
-                    if (petId.equals(selectedId)) {
-                        weeklyWalks.setValue(count == null ? WALK_COUNT_ERROR : count);
-                    }
-                });
+        walkStats.setValue(null);
+        if (petId == null) return;
+        ZoneId zone = ZoneId.systemDefault();
+        WalkStats period = new WalkStats(LocalDate.now(zone), monthly);
+        if (BuildConfig.LOCAL_PREVIEW) {
+            walkStats.setValue(period);
+            return;
+        }
+        repository.loadWalkStats(petId, period, zone, stats -> {
+            if (version == walkRequestVersion && petId.equals(selectedId)) walkStats.setValue(stats);
+        });
     }
 
     private void showProfiles(List<PetProfile> profiles) {
