@@ -796,10 +796,9 @@ public class WalkFragment extends Fragment {
         _viewModel.getWalking().observe(getViewLifecycleOwner(), walking -> {
             // 값이 true일 때만 산책 중으로 판단
             boolean isWalking = Boolean.TRUE.equals(walking);
-            // 산책 중에는 시작 버튼 비활성화
-            startButton.setEnabled(!isWalking);
-            // 산책 중일 때만 종료 버튼 활성화
-            stopButton.setEnabled(isWalking);
+            // 같은 하단 바에 현재 상태에서 실행할 버튼만 표시한다.
+            startButton.setVisibility(isWalking ? View.GONE : View.VISIBLE);
+            stopButton.setVisibility(isWalking ? View.VISIBLE : View.GONE);
             renderPetBanner(view);
         });
 
