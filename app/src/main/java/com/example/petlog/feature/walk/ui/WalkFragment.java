@@ -20,6 +20,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import com.bumptech.glide.Glide;
 import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -122,6 +123,7 @@ public class WalkFragment extends Fragment {
             };
     //네이버 지도 객체
     private NaverMap _naverMap;
+    private WalkLocationAvatar _locationAvatar;
     // 산책 상태를 관리하는 ViewModel을 보관.
     private WalkViewModel _viewModel;
     // 조회한 산책 기록을 목록 항목에 연결할 Adapter
@@ -267,6 +269,7 @@ public class WalkFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        _locationAvatar = new WalkLocationAvatar(requireContext(), Glide.with(this));
 
         // 화면 설정 후 관찰자를 등록하고 데이터를 조회
         setupWalkControls(view);
@@ -282,6 +285,7 @@ public class WalkFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        _locationAvatar.start();
         // 탭에 들어오면 현재 잔량을 받고, 화면이 보이는 동안 변경도 반영한다.
         requireContext().registerReceiver(
                 _batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -307,6 +311,7 @@ public class WalkFragment extends Fragment {
 
     @Override
     public void onStop() {
+        _locationAvatar.stop();
         cancelAddressLookup();
         if (_naverMap != null) {
             _naverMap.removeOnLocationChangeListener(_mapLocationListener);
@@ -326,6 +331,8 @@ public class WalkFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        _locationAvatar.dispose();
+        _locationAvatar = null;
         cancelAddressLookup();
         _currentLocationText = null;
         _currentLocationDetail = null;
@@ -1468,6 +1475,8 @@ public class WalkFragment extends Fragment {
             filters.check(checked);
         }, () -> {
             // The existing filters remain available when a refresh fails.
+        }, avatarUrl -> {
+            if (getView() == view && _locationAvatar != null) _locationAvatar.setUrl(avatarUrl);
         });
     }
 
@@ -1587,6 +1596,7 @@ public class WalkFragment extends Fragment {
                 map.getUiSettings().setLocationButtonEnabled(true);
                 // 현재 위치를 표시하고 카메라도 따라 이동
                 map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                _locationAvatar.attach(map.getLocationOverlay());
 
                 // 사용자가 지도를 움직이는 동안에는 이전 자동 복귀 예약을 취소
                 map.addOnCameraChangeListener((reason, animated) -> {

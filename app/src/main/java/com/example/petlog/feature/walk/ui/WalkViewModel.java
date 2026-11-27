@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import com.naver.maps.geometry.LatLng;
 import java.util.List;
 import java.util.Collections;
+import java.util.function.Consumer;
 
 public class WalkViewModel extends ViewModel {
     private final WalkRepository _repository = WalkRepository.getInstance();
@@ -100,9 +101,14 @@ public class WalkViewModel extends ViewModel {
     }
 
     void loadWalkPetChoices(Context context,
-                            java.util.function.Consumer<List<WalkRepository.PetChoice>> result,
+                            Consumer<List<WalkRepository.PetChoice>> result,
                             Runnable failure) {
-        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure);
+        loadWalkPetChoices(context, result, failure, null);
+    }
+
+    void loadWalkPetChoices(Context context, Consumer<List<WalkRepository.PetChoice>> result,
+                            Runnable failure, Consumer<String> avatarResult) {
+        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure, avatarResult);
     }
 
 }

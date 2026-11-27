@@ -16,6 +16,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Instant;
 
 import java.util.ArrayList;
@@ -395,8 +396,8 @@ public class WalkRepository {
     }
 
     // 로그인 사용자의 반려견을 찾아 산책 기록 조회를 시작
-    void loadWalkPetChoices(Context context, java.util.function.Consumer<List<PetChoice>> result,
-                            Runnable failure) {
+    void loadWalkPetChoices(Context context, Consumer<List<PetChoice>> result,
+                            Runnable failure, Consumer<String> avatarResult) {
         try {
             WalkApi api = createWalkApi(context);
             api.getCurrentUser().enqueue(new Callback<JsonObject>() {
@@ -406,9 +407,11 @@ public class WalkRepository {
                     if (!response.isSuccessful() || user == null || !user.has("id")
                             || !user.get("id").isJsonPrimitive()) {
                         if (response.errorBody() != null) response.errorBody().close();
+                        if (avatarResult != null) avatarResult.accept(null);
                         failure.run();
                         return;
                     }
+                    if (avatarResult != null) avatarResult.accept(readCurrentUserAvatarUrl(user));
                     // 현재 로그인 사용자가 소유한 반려견만 선택창에 표시한다.
                     api.getPets("eq." + user.get("id").getAsString())
                             .enqueue(new Callback<List<JsonObject>>() {
@@ -432,11 +435,35 @@ public class WalkRepository {
 
                 @Override
                 public void onFailure(Call<JsonObject> call, Throwable error) {
+                    if (avatarResult != null) avatarResult.accept(null);
                     failure.run();
                 }
             });
         } catch (IllegalStateException error) {
+            if (avatarResult != null) avatarResult.accept(null);
             failure.run();
+        }
+    }
+
+    static String readCurrentUserAvatarUrl(JsonObject user) {
+        JsonElement metadata = user.get("user_metadata");
+        if (metadata == null || !metadata.isJsonObject()) return null;
+        JsonObject profile = metadata.getAsJsonObject();
+        String avatar = readHttpsUrl(profile.get("avatar_url"));
+        return avatar != null ? avatar : readHttpsUrl(profile.get("picture"));
+    }
+
+    private static String readHttpsUrl(JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            return null;
+        }
+        String url = value.getAsString().trim();
+        try {
+            URI uri = URI.create(url);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                    && uri.getUserInfo() == null ? url : null;
+        } catch (IllegalArgumentException error) {
+            return null;
         }
     }
 
