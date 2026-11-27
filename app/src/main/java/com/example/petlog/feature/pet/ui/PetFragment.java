@@ -59,18 +59,8 @@ public final class PetFragment extends Fragment {
                 showProfile(view, profile);
             }
         });
-        TextView walks = view.findViewById(R.id.petWeeklyWalkCount);
-        model.weeklyWalks().observe(getViewLifecycleOwner(), count -> {
-            walks.setClickable(count == PetViewModel.WALK_COUNT_ERROR);
-            if (count == PetViewModel.WALK_COUNT_LOADING) {
-                walks.setText(R.string.pet_stat_loading);
-            } else if (count == PetViewModel.WALK_COUNT_ERROR) {
-                walks.setText(R.string.pet_stat_error);
-            } else {
-                walks.setText(getString(R.string.pet_walk_count, count));
-            }
-        });
-        walks.setOnClickListener(walkCount -> model.refreshWeeklyWalks());
+        PetWalkCard card = new PetWalkCard(view, model);
+        model.walkStats().observe(getViewLifecycleOwner(), card::render);
 
         model.status().observe(getViewLifecycleOwner(), status -> {
             boolean ready = status == PetViewModel.Status.READY;
@@ -99,7 +89,7 @@ public final class PetFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (model.status().getValue() == PetViewModel.Status.READY) model.refreshWeeklyWalks();
+        if (model.status().getValue() == PetViewModel.Status.READY) model.refreshWalkStats();
     }
 
     private void showChoices(View view, PetViewModel model) {

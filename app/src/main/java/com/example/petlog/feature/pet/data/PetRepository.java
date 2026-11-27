@@ -18,7 +18,8 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.time.ZoneId;
+import com.google.gson.JsonObject;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -205,48 +206,45 @@ public final class PetRepository {
         }
     }
 
-    public void countWalks(String petId, Instant from, Instant until, Consumer<Integer> result) {
-        Call<Void> call;
+    public void loadWalkStats(String petId, WalkStats stats, ZoneId zone, Consumer<WalkStats> result) {
         String owner = signedInOwner();
-        if (owner == null) {
-            result.accept(null);
-            return;
-        }
+        String period = "(started_at.gte." + stats.start.atStartOfDay(zone).toInstant()
+                + ",started_at.lt." + stats.end.atStartOfDay(zone).toInstant() + ")";
         try {
+            if (owner == null) throw new IllegalStateException("Missing session");
             WalkApi api = auth.createAuthenticatedService(WalkApi.class);
-            String dateFilter = "(started_at.gte." + from + ",started_at.lt." + until + ")";
-            call = api.countWalks("eq." + petId, dateFilter);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            result.accept(null);
-            return;
-        }
-        call.enqueue(new Callback<Void>() {
-            @Override
-            public void onResponse(Call<Void> call, Response<Void> response) {
-                try (ResponseBody ignored = response.errorBody()) {
-                    // HEAD 응답은 본문 없이 Content-Range에 필터를 통과한 행의 총수를 담습니다.
-                    String range = response.headers().get("Content-Range");
-                    result.accept(response.isSuccessful() && owner.equals(signedInOwner())
-                            ? parseCount(range) : null);
+            class Pages implements Callback<List<JsonObject>> {
+                void load(String cursor) {
+                    // Include legacy primary pets and all participants in shared walks.
+                    api.getStatsPage("eq." + owner, period, "eq." + petId,
+                            "(pet_id.eq." + petId + ",participant.not.is.null)", cursor).enqueue(this);
+                }
+
+                @Override public void onResponse(Call<List<JsonObject>> call, Response<List<JsonObject>> response) {
+                    try (ResponseBody ignored = response.errorBody()) {
+                        List<JsonObject> rows = response.body();
+                        if (!response.isSuccessful() || rows == null || !owner.equals(signedInOwner())) {
+                            stats.failed = true;
+                        } else if (!rows.isEmpty()) {
+                            for (JsonObject row : rows) stats.add(row, zone);
+                            load("gt." + rows.get(rows.size() - 1).get("id").getAsString());
+                            return;
+                        }
+                    } catch (RuntimeException e) {
+                        stats.failed = true;
+                    }
+                    result.accept(stats);
+                }
+
+                @Override public void onFailure(Call<List<JsonObject>> call, Throwable failure) {
+                    stats.failed = true;
+                    result.accept(stats);
                 }
             }
-
-            @Override
-            public void onFailure(Call<Void> call, Throwable failure) {
-                result.accept(null);
-            }
-        });
-    }
-
-    @Nullable
-    private static Integer parseCount(@Nullable String range) {
-        if (range == null) return null;
-        int slash = range.lastIndexOf('/');
-        if (slash < 0) return null;
-        try {
-            return Integer.valueOf(range.substring(slash + 1));
-        } catch (NumberFormatException e) {
-            return null;
+            new Pages().load(null);
+        } catch (RuntimeException e) {
+            stats.failed = true;
+            result.accept(stats);
         }
     }
 

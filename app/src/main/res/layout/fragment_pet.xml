@@ -228,30 +228,9 @@
                             android:accessibilityLiveRegion="polite"
                             android:text="@string/pet_missing_value" />
                     </LinearLayout>
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:padding="8dp">
-                        <TextView
-                            style="@style/PetCaption"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center"
-                            android:text="@string/pet_walks_this_week" />
-                        <TextView
-                            android:id="@+id/petWeeklyWalkCount"
-                            style="@style/PetValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center"
-                            android:minHeight="40dp"
-                            android:accessibilityLiveRegion="polite"
-                            android:text="@string/pet_missing_value" />
-                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+            <include layout="@layout/pet_walk_card" />
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
