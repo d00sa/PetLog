@@ -8,6 +8,8 @@ import androidx.lifecycle.MutableLiveData;
 import android.content.Context;
 
 import android.os.SystemClock;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.naver.maps.geometry.LatLng;
 
@@ -15,8 +17,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 import java.util.ArrayList;
@@ -25,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import android.util.Log;
 
@@ -46,6 +54,9 @@ public class WalkRepository {
 
     //싱글톤
     private static final WalkRepository INSTANCE = new WalkRepository();
+    private final Executor placeWorker = Executors.newSingleThreadExecutor();
+    // 장소 목록은 이 작업 스레드에서 처음 사용한 뒤 앱 프로세스 동안 재사용한다.
+    private WalkPlaceCatalog placeCatalog;
     // 서비스와 화면이 함께 관찰할 산책 상태
     // ViewModel이 새로 만들어져도 같은 Repository의 상태를 읽음
     private final MutableLiveData<Boolean> _walking = new MutableLiveData<>(false);
@@ -142,6 +153,27 @@ public class WalkRepository {
     private WalkRepository() {}
 
     public static WalkRepository getInstance() {return INSTANCE;}
+
+    void findNearbyPlaces(Context context, WalkPlaceCatalog.Filter filter, double latitude,
+                          double longitude, Consumer<List<WalkPlaceCatalog.Place>> onResult) {
+        Context appContext = context.getApplicationContext();
+        Handler mainThread = new Handler(Looper.getMainLooper());
+        placeWorker.execute(() -> {
+            try {
+                if (placeCatalog == null) {
+                    try (InputStreamReader reader = new InputStreamReader(
+                            appContext.getAssets().open("walk_places.json"), StandardCharsets.UTF_8)) {
+                        placeCatalog = WalkPlaceCatalog.read(reader);
+                    }
+                }
+                List<WalkPlaceCatalog.Place> places = placeCatalog.findNearby(filter, latitude, longitude);
+                mainThread.post(() -> onResult.accept(places));
+            } catch (IOException | JsonParseException error) {
+                Log.w("WalkRepository", "Could not load nearby places", error);
+                mainThread.post(() -> onResult.accept(null));
+            }
+        });
+    }
 
     // 화면에서는 상태를 직접 변경하지 않고 관찰만 함
     public LiveData<Boolean> getWalking() {return _walking;}

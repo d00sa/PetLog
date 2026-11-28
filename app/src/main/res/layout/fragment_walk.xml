@@ -225,23 +225,61 @@
                         </com.google.android.material.card.MaterialCardView>
 
                         <FrameLayout
-                            android:id="@+id/walk_location_handle"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_gravity="center_horizontal"
-                            android:elevation="3dp"
-                            android:contentDescription="@string/walk_location_expand"
-                            android:focusable="true">
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:clipChildren="false"
+                            android:clipToPadding="false">
 
-                            <View
-                                android:layout_width="32dp"
-                                android:layout_height="4dp"
+                            <FrameLayout
+                                android:id="@+id/walk_location_handle"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
                                 android:layout_gravity="top|center_horizontal"
-                                android:layout_marginTop="4dp"
-                                android:background="#8A7D79"
-                                android:importantForAccessibility="no" />
+                                android:elevation="3dp"
+                                android:contentDescription="@string/walk_location_expand"
+                                android:focusable="true">
+
+                                <View
+                                    android:layout_width="32dp"
+                                    android:layout_height="4dp"
+                                    android:layout_gravity="top|center_horizontal"
+                                    android:layout_marginTop="4dp"
+                                    android:background="#8A7D79"
+                                    android:importantForAccessibility="no" />
+                            </FrameLayout>
+
+                            <ImageButton
+                                android:id="@+id/walk_place_settings"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_gravity="top|end"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginEnd="12dp"
+                                android:background="@drawable/bg_walk_place_settings"
+                                android:contentDescription="@string/walk_place_menu_title"
+                                android:elevation="3dp"
+                                android:foreground="?attr/selectableItemBackground"
+                                android:src="@drawable/ic_walk_place_settings"
+                                app:tint="#624534" />
                         </FrameLayout>
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/walk_place_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:layout_marginHorizontal="48dp"
+                        android:layout_marginBottom="48dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:background="@drawable/bg_walk_secondary"
+                        android:elevation="2dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:textColor="#624534"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
                 </FrameLayout>
             </com.example.petlog.feature.walk.ui.WalkMapCardView>
 

@@ -105,6 +105,7 @@ public class WalkFragment extends Fragment {
     private boolean _hasDisplayedAddress;
     private int _addressRequestId;
     private boolean _waitingForLocation;
+    private WalkPlaceLayer _placeLayer;
     private final Runnable _addressTimeout = () -> finishAddressLookup(
             _addressRequestId, null, _waitingForLocation
                     ? R.string.walk_current_location_unavailable
@@ -119,6 +120,9 @@ public class WalkFragment extends Fragment {
                         && _lastAddressLookupLocation.distanceTo(_latestMapLocation)
                         >= ADDRESS_REFRESH_DISTANCE_METERS))) {
                     lookupAddress(_latestMapLocation);
+                }
+                if (_placeLayer != null && isRecentLocation(_latestMapLocation)) {
+                    _placeLayer.onLocation(_latestMapLocation);
                 }
             };
     //네이버 지도 객체
@@ -274,6 +278,8 @@ public class WalkFragment extends Fragment {
         // 화면 설정 후 관찰자를 등록하고 데이터를 조회
         setupWalkControls(view);
         setupLocationPanel(view);
+        _placeLayer = new WalkPlaceLayer(view,
+                () -> isRecentLocation(_latestMapLocation) ? _latestMapLocation : null);
         setupRecordList(view);
         observeWalkingState(view);
         observeCompletedRecord();
@@ -286,6 +292,7 @@ public class WalkFragment extends Fragment {
     public void onStart() {
         super.onStart();
         _locationAvatar.start();
+        _placeLayer.start();
         // 탭에 들어오면 현재 잔량을 받고, 화면이 보이는 동안 변경도 반영한다.
         requireContext().registerReceiver(
                 _batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -312,6 +319,7 @@ public class WalkFragment extends Fragment {
     @Override
     public void onStop() {
         _locationAvatar.stop();
+        _placeLayer.stop();
         cancelAddressLookup();
         if (_naverMap != null) {
             _naverMap.removeOnLocationChangeListener(_mapLocationListener);
@@ -333,6 +341,8 @@ public class WalkFragment extends Fragment {
     public void onDestroyView() {
         _locationAvatar.dispose();
         _locationAvatar = null;
+        _placeLayer.detach();
+        _placeLayer = null;
         cancelAddressLookup();
         _currentLocationText = null;
         _currentLocationDetail = null;
@@ -377,6 +387,7 @@ public class WalkFragment extends Fragment {
                 _latestMapLocation = null;
                 _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
             }
+            if (_placeLayer != null) _placeLayer.onLocationPermissionResult();
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -1584,6 +1595,7 @@ public class WalkFragment extends Fragment {
                     return;
                 //네이버 지도 객체 할당
                 _naverMap = map;
+                _placeLayer.attach(map);
                 // 화면이 시작된 뒤 지도가 준비된 경우에도 위치 수신을 연결한다.
                 if (viewLifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
                     map.addOnLocationChangeListener(_mapLocationListener);
