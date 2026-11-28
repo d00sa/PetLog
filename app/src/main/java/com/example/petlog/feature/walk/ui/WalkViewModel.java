@@ -9,9 +9,13 @@ import com.google.gson.JsonObject;
 
 import com.naver.maps.geometry.LatLng;
 import java.util.List;
+import java.util.Collections;
+import java.util.function.Consumer;
 
 public class WalkViewModel extends ViewModel {
     private final WalkRepository _repository = WalkRepository.getInstance();
+    private List<String> metricsSessionPets = Collections.emptyList();
+    private String metricsPetId;
 
     // 화면은 Repository에 보관된 공통 산책 상태를 관찰
     public LiveData<Boolean> getWalking() {return _repository.getWalking();}
@@ -71,15 +75,40 @@ public class WalkViewModel extends ViewModel {
     // Repository의 경로 조회 결과를 Fragment가 관찰하도록 제공
     public LiveData<JsonObject> getSelectedRecordRoute() {return _repository.getSelectedRecordRoute();}
 
-    List<String> getRecordPetNames(JsonObject detail, String petId) {
-        return _repository.getRecordPetNames(detail, petId);
+    List<WalkRepository.RecordPet> getRecordPets(JsonObject detail, String petId) {
+        return _repository.getRecordPets(detail, petId);
     }
     List<String> getActivePetIds() {return _repository.getActivePetIds();}
 
+    String getMetricsPetId() {
+        List<String> activePets = getActivePetIds();
+        // Repository는 산책을 시작할 때마다 변경 불가능한 새 목록을 보관한다.
+        if (metricsSessionPets != activePets) {
+            metricsSessionPets = activePets;
+            metricsPetId = activePets.isEmpty() ? null : activePets.get(0);
+        }
+        return metricsPetId;
+    }
+
+    void selectMetricsPet(String petId) {
+        getMetricsPetId();
+        if (metricsSessionPets.contains(petId)) metricsPetId = petId;
+    }
+
+    WalkPetEstimate getSelectedPetEstimate() {
+        String petId = getMetricsPetId();
+        return petId == null ? null : _repository.getActivePetEstimates().get(petId);
+    }
+
     void loadWalkPetChoices(Context context,
-                            java.util.function.Consumer<List<WalkRepository.PetChoice>> result,
+                            Consumer<List<WalkRepository.PetChoice>> result,
                             Runnable failure) {
-        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure);
+        loadWalkPetChoices(context, result, failure, null);
+    }
+
+    void loadWalkPetChoices(Context context, Consumer<List<WalkRepository.PetChoice>> result,
+                            Runnable failure, Consumer<String> avatarResult) {
+        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure, avatarResult);
     }
 
 }

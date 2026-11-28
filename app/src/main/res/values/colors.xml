@@ -2,4 +2,6 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="walk_action_start">#A35D15</color>
+    <color name="walk_action_stop">#A94E40</color>
 </resources>
