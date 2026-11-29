@@ -143,7 +143,7 @@
                 tools:itemCount="35"
                 tools:listitem="@layout/item_diary_calendar_day" />
 
-            <!-- 범례: 달력 칸의 발자국 색 -->
+            <!-- 범례: 달력 칸 표시 (km = 산책, 파란 칸/사진 = 일기, 초록 점 = 케어) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -151,37 +151,39 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_pet"
-                app:tint="@color/diary_mark_walk" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/diary_bg_chip_km"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="5dp"
+                    android:text="2.3k"
+                    android:textColor="@color/diary_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="14dp"
-                android:text="산책 완료"
-                android:textColor="@color/diary_text_secondary"
-                android:textSize="12sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="14dp"
+                    android:text="산책(km)"
+                    android:textColor="@color/diary_text_secondary"
+                    android:textSize="12sp" />
 
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_pet"
-                app:tint="@color/diary_mark_diary" />
+                <View
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:background="@drawable/diary_bg_cell_diary" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="14dp"
-                android:text="일기 작성"
-                android:textColor="@color/diary_text_secondary"
-                android:textSize="12sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="14dp"
+                    android:text="일기(사진 또는 파란 칸)"
+                    android:textColor="@color/diary_text_secondary"
+                    android:textSize="12sp" />
 
                 <View
                     android:layout_width="7dp"
