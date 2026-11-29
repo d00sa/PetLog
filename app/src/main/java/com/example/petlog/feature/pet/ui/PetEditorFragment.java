@@ -73,6 +73,7 @@ public final class PetEditorFragment extends Fragment {
         args.putString("adoption", profile.adoptionDate);
         args.putString(PHOTO_PATH, profile.profileImagePath);
         if (profile.weightKg != null) args.putString("weight", profile.weightKg.stripTrailingZeros().toPlainString());
+        if (profile.strideLengthCm != null) args.putString("stride", profile.strideLengthCm.toString());
         return args;
     }
 
@@ -114,11 +115,13 @@ public final class PetEditorFragment extends Fragment {
         renderPhoto.run();
         TextInputLayout nameField = view.findViewById(R.id.editPetNameField);
         TextInputLayout weightField = view.findViewById(R.id.editPetWeightField);
+        TextInputLayout strideField = view.findViewById(R.id.editPetStrideField);
         if (editing) {
             ((TextView) view.findViewById(R.id.petEditorTitle)).setText(R.string.pet_edit);
             if (state == null) {
                 nameField.getEditText().setText(args.getString("name"));
                 weightField.getEditText().setText(args.getString("weight"));
+                strideField.getEditText().setText(args.getString("stride"));
             }
         }
         breed = new BreedFields(view, state == null ? null : state.getBundle("breed"), editing ? args : null);
@@ -158,6 +161,10 @@ public final class PetEditorFragment extends Fragment {
             nameField.setError(name.isEmpty() ? getString(R.string.pet_required) : null);
             BigDecimal weight = weightOf(fieldText(weightField));
             weightField.setError(weight == null ? getString(R.string.pet_weight_invalid) : null);
+            String strideText = breed.species() == Species.DOG ? fieldText(strideField) : "";
+            Integer stride = strideOf(strideText);
+            boolean invalidStride = !strideText.isEmpty() && stride == null;
+            strideField.setError(invalidStride ? getString(R.string.pet_stride_invalid) : null);
             LocalDate birthday = birth.value();
             LocalDate adoptionDate = adoption.value();
 
@@ -175,9 +182,10 @@ public final class PetEditorFragment extends Fragment {
                 saveError.setVisibility(View.VISIBLE);
             } else {
                 saveError.setVisibility(View.GONE);
-                if (!name.isEmpty() && weight != null) {
+                if (!name.isEmpty() && weight != null && !invalidStride) {
                     PetProfile profile = new PetProfile(petId, name, breed.species().key, breed.name(),
-                            birthday.toString(), breed.size().key, weight, adoptionDate.toString(), originalPhotoPath);
+                            birthday.toString(), breed.size().key, weight, adoptionDate.toString(), originalPhotoPath,
+                            stride);
                     model.save(profile, editing, selectedPhoto, selectedPhotoId, removePhoto);
                 }
             }
@@ -204,6 +212,7 @@ public final class PetEditorFragment extends Fragment {
             savingBack.setEnabled(saving);
             nameField.setEnabled(!saving);
             weightField.setEnabled(!saving);
+            strideField.setEnabled(!saving);
             breed.setEnabled(!saving);
             birth.setEnabled(!saving);
             adoption.setEnabled(!saving);
@@ -264,10 +273,23 @@ public final class PetEditorFragment extends Fragment {
         }
     }
 
+    @Nullable
+    private static Integer strideOf(String text) {
+        if (!text.matches("[0-9]+")) return null;
+        try {
+            int cm = Integer.parseInt(text);
+            return cm > 0 ? cm : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private final class BreedFields {
         private final Spinner species;
         private final Spinner size;
         private final Spinner breeds;
+        private final View strideGroup;
+        private final TextInputLayout strideField;
         private Species displayedSpecies;
         private Size displayedSize;
         private final Species originalSpecies;
@@ -277,6 +299,8 @@ public final class PetEditorFragment extends Fragment {
             species = view.findViewById(R.id.editPetSpecies);
             size = view.findViewById(R.id.editPetSize);
             breeds = view.findViewById(R.id.editPetBreed);
+            strideGroup = view.findViewById(R.id.editPetStrideGroup);
+            strideField = view.findViewById(R.id.editPetStrideField);
             originalSpecies = args == null ? null : Species.fromValue(args.getString("species"));
             originalBreed = args == null ? null : args.getString("breed");
             Size originalSize = args == null ? null : PetCatalog.sizeFor(requireContext(),
@@ -335,6 +359,11 @@ public final class PetEditorFragment extends Fragment {
         private void refreshBreeds(int selection) {
             Species currentSpecies = species();
             Size currentSize = size();
+            boolean dog = currentSpecies == Species.DOG;
+            strideGroup.setVisibility(dog ? View.VISIBLE : View.GONE);
+            strideField.getEditText().setHint(dog && currentSize != null
+                    ? getString(R.string.pet_stride_default, currentSize.defaultDogStrideCm) : null);
+            if (!dog) strideField.setError(null);
             if (currentSpecies == null || currentSize == null) {
                 PetDateFields.fill(breeds, new String[] {getString(R.string.pet_select)}, 0);
             } else if (displayedSpecies != currentSpecies || displayedSize != currentSize) {

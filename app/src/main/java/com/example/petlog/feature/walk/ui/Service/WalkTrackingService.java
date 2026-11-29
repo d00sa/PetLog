@@ -1,5 +1,6 @@
 package com.example.petlog.feature.walk.ui.Service;
 import com.example.petlog.feature.walk.ui.WalkRepository;
+import com.example.petlog.feature.walk.ui.WalkPetMeasurements;
 import com.example.petlog.R;
 
 import android.Manifest;
@@ -8,6 +9,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.IBinder;
+import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 
@@ -30,8 +32,12 @@ import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public class WalkTrackingService extends Service {
     public static final String EXTRA_PET_IDS = "com.example.petlog.walk.PET_IDS";
+    public static final String EXTRA_PET_MEASUREMENTS = "com.example.petlog.walk.PET_MEASUREMENTS";
     private static final String CHANNEL_ID = "walk_tracking";
     //해당 Service의 알림을 구분하는 번호
     private static final int NOTIFICATION_ID = 1001;
@@ -168,7 +174,13 @@ public class WalkTrackingService extends Service {
             // 새 산책의 첫 위치를 이전 산책 위치와 비교X
             _lastAcceptedLocation = null;
             // 새 산책의 실제 시작 시각과 경과 시간 계산 기준을 기록
-            WalkRepository.getInstance().startTimeRecording(petIds);
+            Bundle measurements = intent.getBundleExtra(EXTRA_PET_MEASUREMENTS);
+            Map<String, WalkPetMeasurements> measurementsByPet = new LinkedHashMap<>();
+            for (String petId : petIds) {
+                Bundle values = measurements == null ? null : measurements.getBundle(petId);
+                measurementsByPet.put(petId, WalkPetMeasurements.fromBundle(values));
+            }
+            WalkRepository.getInstance().startTimeRecording(petIds, measurementsByPet);
             //이번 Service에서 초기화와 수집 요청을 시작했음을 기억
             _trackingStarted = true;
 

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="@color/pet_surface">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingBottom="16dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:gravity="center_vertical">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/accountSettingsBack"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="48dp" android:layout_height="56dp"
+                android:contentDescription="@string/account_settings_back"
+                android:text="‹" android:textColor="#2F2019" android:textSize="28sp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="4dp" android:layout_weight="1"
+                android:accessibilityHeading="true" android:text="@string/account_settings_title"
+                android:textColor="#2F2019" android:textSize="23sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/AccountSettingsCard">
+            <TextView style="@style/AccountSettingsHeading" android:text="@string/account_settings_account" />
+            <TextView android:id="@+id/accountSettingsProvider" style="@style/AccountSettingsBody"
+                android:text="@string/account_settings_google" />
+            <TextView android:id="@+id/accountSettingsEmail" style="@style/AccountSettingsBody"
+                android:layout_marginTop="4dp" android:textColor="#2F2019"
+                android:textIsSelectable="true" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/AccountSettingsCard">
+            <TextView style="@style/AccountSettingsHeading" android:text="@string/account_settings_notifications" />
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/accountAppointmentAlerts" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="@string/account_settings_appointments" android:textColor="#2F2019"
+                app:trackTint="@color/account_settings_switch_track" />
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/accountRoutineAlerts" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="@string/account_settings_routines" android:textColor="#2F2019"
+                app:trackTint="@color/account_settings_switch_track" />
+            <TextView android:id="@+id/accountNotificationStatus" style="@style/AccountSettingsBody"
+                android:layout_marginTop="6dp" android:text="@string/account_settings_notifications_blocked"
+                android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/accountOpenNotificationSettings" style="@style/AccountSettingsAction"
+                android:layout_marginTop="4dp" android:text="@string/account_settings_system_notifications" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/AccountSettingsCard">
+            <TextView style="@style/AccountSettingsHeading" android:text="@string/account_settings_care" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/accountResetCareTimes" style="@style/AccountSettingsAction"
+                android:text="@string/account_settings_reset_times" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/AccountSettingsCard">
+            <TextView style="@style/AccountSettingsHeading" android:text="@string/account_settings_info" />
+            <TextView android:id="@+id/accountAppVersion" style="@style/AccountSettingsBody" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/accountSignOut" style="@style/AccountSettingsAction"
+            android:text="@string/account_settings_sign_out" android:textColor="#91382A"
+            app:backgroundTint="#FCEDE8" />
+    </LinearLayout>
+</ScrollView>

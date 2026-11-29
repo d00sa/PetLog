@@ -31,7 +31,8 @@ public interface PetApi {
         @SerializedName("profile_image_path") String photoPath;
     }
 
-    String PROFILE_COLUMNS = "id,name,species,breed,birth_date,breed_size,weight_kg,adoption_date,profile_image_path";
+    String PROFILE_COLUMNS = "id,name,species,breed,birth_date,breed_size,weight_kg,adoption_date,profile_image_path,"
+            + "stride_length_cm";
 
     @GET("rest/v1/pets?select=" + PROFILE_COLUMNS + "&order=created_at.asc,id.asc")
     Call<List<PetProfile>> findMine(@Query("owner_id") String ownerFilter);
@@ -47,7 +48,7 @@ public interface PetApi {
     @Headers("Prefer: return=representation")
     @PATCH("rest/v1/pets?select=" + PROFILE_COLUMNS)
     Call<List<PetProfile>> update(@Query("id") String petFilter, @Query("owner_id") String ownerFilter,
-                                     @Body ProfileFields fields);
+                                     @Body RequestBody fields);
 
     @Headers("Prefer: return=representation")
     @PATCH("rest/v1/pets?select=" + PROFILE_COLUMNS)
@@ -80,6 +81,8 @@ public interface PetApi {
         final String breedSize;
         @SerializedName("weight_kg")
         final BigDecimal weightKg;
+        @SerializedName("stride_length_cm")
+        final Integer strideLengthCm;
         @SerializedName("adoption_date")
         final String adoptionDate;
 
@@ -90,6 +93,7 @@ public interface PetApi {
             birthDate = profile.birthDate;
             breedSize = profile.breedSize;
             weightKg = profile.weightKg;
+            strideLengthCm = profile.strideLengthCm;
             adoptionDate = profile.adoptionDate;
         }
     }

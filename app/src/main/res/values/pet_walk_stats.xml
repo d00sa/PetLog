@@ -1,0 +1,15 @@
+<resources>
+    <string name="walk_stats_title">산책 기록</string>
+    <string name="walk_stats_week">주간</string>
+    <string name="walk_stats_month">월간</string>
+    <string name="walk_stats_week_period">이번 주</string>
+    <string name="walk_stats_month_period">이번 달</string>
+    <string name="walk_stats_days">%1$s %2$d일 산책</string>
+    <string name="walk_stats_empty">%1$s 첫 산책을 기록해 보세요</string>
+    <string name="walk_stats_error">산책 기록을 불러오지 못했어요</string>
+    <string name="walk_stats_total">총 %1$d회 · %2$s · %3$.1f km</string>
+    <string name="walk_stats_minutes">%1$d분</string>
+    <string name="walk_stats_hours">%1$d시간 %2$d분</string>
+    <string name="walk_stats_walked">산책함</string>
+    <string name="walk_stats_today">오늘</string>
+</resources>

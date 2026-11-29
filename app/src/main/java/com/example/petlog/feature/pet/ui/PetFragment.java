@@ -37,6 +37,8 @@ public final class PetFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         model = new ViewModelProvider(requireActivity()).get(PetViewModel.class);
+        view.findViewById(R.id.petAccountSettings).setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.action_open_account_settings));
         View register = view.findViewById(R.id.petRegister);
         register.setOnClickListener(button -> openEditor(null));
         view.findViewById(R.id.petEdit).setOnClickListener(button -> {
@@ -57,18 +59,8 @@ public final class PetFragment extends Fragment {
                 showProfile(view, profile);
             }
         });
-        TextView walks = view.findViewById(R.id.petWeeklyWalkCount);
-        model.weeklyWalks().observe(getViewLifecycleOwner(), count -> {
-            walks.setClickable(count == PetViewModel.WALK_COUNT_ERROR);
-            if (count == PetViewModel.WALK_COUNT_LOADING) {
-                walks.setText(R.string.pet_stat_loading);
-            } else if (count == PetViewModel.WALK_COUNT_ERROR) {
-                walks.setText(R.string.pet_stat_error);
-            } else {
-                walks.setText(getString(R.string.pet_walk_count, count));
-            }
-        });
-        walks.setOnClickListener(walkCount -> model.refreshWeeklyWalks());
+        PetWalkCard card = new PetWalkCard(view, model);
+        model.walkStats().observe(getViewLifecycleOwner(), card::render);
 
         model.status().observe(getViewLifecycleOwner(), status -> {
             boolean ready = status == PetViewModel.Status.READY;
@@ -97,7 +89,7 @@ public final class PetFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (model.status().getValue() == PetViewModel.Status.READY) model.refreshWeeklyWalks();
+        if (model.status().getValue() == PetViewModel.Status.READY) model.refreshWalkStats();
     }
 
     private void showChoices(View view, PetViewModel model) {

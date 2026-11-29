@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.UUID;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Category;
 import com.example.petlog.feature.care.ui.CarePreviewViewModel.Period;
@@ -23,7 +24,7 @@ import com.example.petlog.feature.care.ui.CarePreviewViewModel.Schedule;
 
 public class CareLocalStoreTest {
     @Test
-    public void frequentlyUsedRoutineTimesReplaceDefaultsWithoutDuplicates() {
+    public void frequentlyUsedRoutineTimesReplaceCategoryDefaultsForEveryCategory() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String testFile = "routine-time-test-" + UUID.randomUUID();
         Context isolated = new ContextWrapper(context) {
@@ -33,20 +34,33 @@ public class CareLocalStoreTest {
             }
         };
         LocalTime morning = LocalTime.of(8, 30);
-        LocalTime afternoon = LocalTime.of(16, 0);
-        LocalTime evening = LocalTime.of(19, 30);
+        LocalTime evening = LocalTime.of(19, 0);
+        LocalTime night = LocalTime.of(21, 0);
         LocalTime custom = LocalTime.of(21, 15);
         try {
-            assertEquals(Arrays.asList(morning, afternoon, evening),
-                    CareRoutineTimeHistory.suggestions(isolated));
+            assertEquals(Arrays.asList(morning, evening, night),
+                    CareRoutineTimeHistory.suggestions(isolated, Category.WALK));
+            assertEquals(Arrays.asList(LocalTime.of(8, 0), LocalTime.of(20, 0)),
+                    CareRoutineTimeHistory.suggestions(isolated, Category.FOOD));
+            assertTrue(CareRoutineTimeHistory.suggestions(isolated, Category.GROOMING).isEmpty());
+            assertTrue(CareRoutineTimeHistory.suggestions(isolated, Category.MEDICAL).isEmpty());
+            assertTrue(CareRoutineTimeHistory.suggestions(isolated, Category.OTHER).isEmpty());
             CareRoutineTimeHistory.record(isolated, morning);
-            assertEquals(Arrays.asList(morning, afternoon, evening),
-                    CareRoutineTimeHistory.suggestions(isolated));
+            for (Category category : Category.values()) {
+                assertEquals(Collections.singletonList(morning),
+                        CareRoutineTimeHistory.suggestions(isolated, category));
+            }
             CareRoutineTimeHistory.record(isolated, custom);
             CareRoutineTimeHistory.record(isolated, custom);
+            CareRoutineTimeHistory.record(isolated, evening);
+            CareRoutineTimeHistory.record(isolated, night);
             CareRoutineTimeHistory.record(isolated, null);
-            assertEquals(Arrays.asList(custom, morning, afternoon),
-                    CareRoutineTimeHistory.suggestions(isolated));
+            assertEquals(Arrays.asList(custom, morning, evening),
+                    CareRoutineTimeHistory.suggestions(isolated, Category.FOOD));
+            CareRoutineTimeHistory.clear(isolated);
+            assertEquals(Arrays.asList(morning, evening, night),
+                    CareRoutineTimeHistory.suggestions(isolated, Category.WALK));
+            assertTrue(CareRoutineTimeHistory.suggestions(isolated, Category.OTHER).isEmpty());
         } finally {
             context.deleteSharedPreferences(testFile);
         }

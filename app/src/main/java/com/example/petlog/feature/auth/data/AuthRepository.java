@@ -67,6 +67,15 @@ public final class AuthRepository {
         });
     }
 
+    public void signOut(Runnable callback) {
+        SESSION_EXECUTOR.execute(() -> {
+            synchronized (SESSION_LOCK) {
+                sessions.clear();
+            }
+            callback.run();
+        });
+    }
+
     /** 로그인 후 기능별 Retrofit API를 만들 때 사용하는 진입점입니다. */
     public <T> T createAuthenticatedService(Class<T> serviceClass) {
         return ApiClient.createAuthenticatedService(serviceClass, this::requireAccessToken);

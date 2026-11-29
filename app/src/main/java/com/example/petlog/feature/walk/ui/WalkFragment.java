@@ -1,5 +1,6 @@
 package com.example.petlog.feature.walk.ui;
 import com.example.petlog.feature.pet.ui.PetViewModel;
+import com.example.petlog.feature.pet.ui.PetCatalog;
 import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 
 import android.Manifest;
@@ -10,23 +11,31 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
 import android.widget.Toast;
 import android.widget.TextView;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import com.bumptech.glide.Glide;
 import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.tabs.TabLayout;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.Set;
 import android.os.Bundle;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -65,6 +74,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.text.DateFormat;
+import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -72,6 +82,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import com.example.petlog.R;
 
@@ -81,8 +93,41 @@ public class WalkFragment extends Fragment {
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1000;
     //사용자 현재 위치를 가져오는 객체
     private FusedLocationSource _locationSource;
+    private Location _latestMapLocation;
+    private static final long LOCATION_MAX_AGE_MS = 10_000L;
+    private static final long LOCATION_LOOKUP_TIMEOUT_MS = 15_000L;
+    private static final float ADDRESS_REFRESH_DISTANCE_METERS = 30f;
+    private static final Executor ADDRESS_WORKER = Executors.newSingleThreadExecutor();
+    private final Handler _addressHandler = new Handler(Looper.getMainLooper());
+    private TextView _currentLocationText;
+    private TextView _currentLocationDetail;
+    private Location _lastAddressLookupLocation;
+    private boolean _hasDisplayedAddress;
+    private int _addressRequestId;
+    private boolean _waitingForLocation;
+    private WalkPlaceLayer _placeLayer;
+    private final Runnable _addressTimeout = () -> finishAddressLookup(
+            _addressRequestId, null, _waitingForLocation
+                    ? R.string.walk_current_location_unavailable
+                    : R.string.walk_current_address_unavailable);
+
+    // Location에는 위도·경도와 실제 측정 시각이 함께 들어 있다.
+    private final NaverMap.OnLocationChangeListener _mapLocationListener =
+            location -> {
+                _latestMapLocation = new Location(location);
+                if (isRecentLocation(_latestMapLocation) && (_waitingForLocation
+                        || (_lastAddressLookupLocation != null
+                        && _lastAddressLookupLocation.distanceTo(_latestMapLocation)
+                        >= ADDRESS_REFRESH_DISTANCE_METERS))) {
+                    lookupAddress(_latestMapLocation);
+                }
+                if (_placeLayer != null && isRecentLocation(_latestMapLocation)) {
+                    _placeLayer.onLocation(_latestMapLocation);
+                }
+            };
     //네이버 지도 객체
     private NaverMap _naverMap;
+    private WalkLocationAvatar _locationAvatar;
     // 산책 상태를 관리하는 ViewModel을 보관.
     private WalkViewModel _viewModel;
     // 조회한 산책 기록을 목록 항목에 연결할 Adapter
@@ -125,6 +170,7 @@ public class WalkFragment extends Fragment {
             }
 
             ImageView batteryIcon = view.findViewById(R.id.walk_battery_icon);
+            TextView batteryPercent = view.findViewById(R.id.walk_battery_percent);
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
 
@@ -132,6 +178,7 @@ public class WalkFragment extends Fragment {
             if (scale <= 0 || level < 0 || level > scale) {
                 batteryIcon.setImageLevel(0);
                 batteryIcon.setContentDescription(getString(R.string.walk_battery_placeholder));
+                batteryPercent.setText(R.string.walk_battery_percent_unknown);
                 return;
             }
 
@@ -143,6 +190,7 @@ public class WalkFragment extends Fragment {
             batteryDrawable.findDrawableByLayerId(R.id.walk_battery_fill)
                     .setTintList(lowBattery ? ColorStateList.valueOf(0xFFB3261E) : null);
             int percent = Math.round(level * 100f / scale);
+            batteryPercent.setText(getString(R.string.walk_battery_percent_value, percent));
             batteryIcon.setContentDescription(getString(R.string.walk_battery_percentage, percent));
         }
     };
@@ -225,10 +273,13 @@ public class WalkFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        _locationAvatar = new WalkLocationAvatar(requireContext(), Glide.with(this));
 
         // 화면 설정 후 관찰자를 등록하고 데이터를 조회
         setupWalkControls(view);
         setupLocationPanel(view);
+        _placeLayer = new WalkPlaceLayer(view,
+                () -> isRecentLocation(_latestMapLocation) ? _latestMapLocation : null);
         setupRecordList(view);
         observeWalkingState(view);
         observeCompletedRecord();
@@ -240,6 +291,8 @@ public class WalkFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        _locationAvatar.start();
+        _placeLayer.start();
         // 탭에 들어오면 현재 잔량을 받고, 화면이 보이는 동안 변경도 반영한다.
         requireContext().registerReceiver(
                 _batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -248,6 +301,7 @@ public class WalkFragment extends Fragment {
         _mapReturnHandler.removeCallbacks(_returnToLocation);
 
         if (_naverMap != null) {
+            _naverMap.addOnLocationChangeListener(_mapLocationListener);
             // 산책 화면으로 돌아오면 확대 수준을 16으로 설정
             _naverMap.moveCamera(CameraUpdate.zoomTo(16));
             // 현재 위치를 따라가는 동작도 다시 시작
@@ -256,10 +310,23 @@ public class WalkFragment extends Fragment {
 
         //화면이 보이면 즉시 표시, 이후 1초마다 갱신
         _timeHandler.post(_updateElapsedTime);
+        View panel = requireView().findViewById(R.id.walk_location_panel);
+        if (panel.getVisibility() == View.VISIBLE) {
+            startAddressLookup();
+        }
     }
 
     @Override
     public void onStop() {
+        _locationAvatar.stop();
+        _placeLayer.stop();
+        cancelAddressLookup();
+        if (_naverMap != null) {
+            _naverMap.removeOnLocationChangeListener(_mapLocationListener);
+        }
+        // 탭에 돌아오면 화면에서 새로 받은 위치를 사용한다.
+        _latestMapLocation = null;
+
         // 화면이 보이지 않으면 화면 갱신 예약 취소
         _timeHandler.removeCallbacks(_updateElapsedTime);
 
@@ -272,6 +339,13 @@ public class WalkFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        _locationAvatar.dispose();
+        _locationAvatar = null;
+        _placeLayer.detach();
+        _placeLayer = null;
+        cancelAddressLookup();
+        _currentLocationText = null;
+        _currentLocationDetail = null;
         if (_walkPetSelectionDialog != null) {
             _walkPetSelectionDialog.dismiss();
             _walkPetSelectionDialog = null;
@@ -310,8 +384,10 @@ public class WalkFragment extends Fragment {
         if (_locationSource.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
             //위치 기능이 활성화되지 않았다면 지도 추적 X
             if (!_locationSource.isActivated() && _naverMap != null) {
+                _latestMapLocation = null;
                 _naverMap.setLocationTrackingMode(LocationTrackingMode.None);
             }
+            if (_placeLayer != null) _placeLayer.onLocationPermissionResult();
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -323,6 +399,8 @@ public class WalkFragment extends Fragment {
     private void setupLocationPanel(View view) {
         View handle = view.findViewById(R.id.walk_location_handle);
         View detail = view.findViewById(R.id.walk_location_panel);
+        _currentLocationText = detail.findViewById(R.id.walk_current_location_text);
+        _currentLocationDetail = detail.findViewById(R.id.walk_current_location_detail);
         int touchSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
         handle.setOnClickListener(v -> setLocationPanelExpanded(
                 handle, detail, detail.getVisibility() != View.VISIBLE));
@@ -363,9 +441,135 @@ public class WalkFragment extends Fragment {
     }
 
     private void setLocationPanelExpanded(View handle, View detail, boolean expanded) {
+        boolean changed = (detail.getVisibility() == View.VISIBLE) != expanded;
         detail.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        // 막대가 있는 위치에서 바로 탭하거나 끌 수 있도록 터치 영역도 함께 옮긴다.
+        handle.setTranslationY(expanded ? -12f * getResources().getDisplayMetrics().density : 0f);
         handle.setContentDescription(getString(
                 expanded ? R.string.walk_location_collapse : R.string.walk_location_expand));
+        if (changed) {
+            if (expanded) {
+                startAddressLookup();
+            } else {
+                cancelAddressLookup();
+            }
+        }
+    }
+
+    private void startAddressLookup() {
+        cancelAddressLookup();
+        _currentLocationDetail.setVisibility(View.GONE);
+        Context context = requireContext();
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            _currentLocationText.setText(R.string.walk_current_location_permission_required);
+            return;
+        }
+        if (isRecentLocation(_latestMapLocation)) {
+            lookupAddress(_latestMapLocation);
+            return;
+        }
+        _waitingForLocation = true;
+        _currentLocationText.setText(R.string.walk_current_location_pending);
+        _addressHandler.postDelayed(_addressTimeout, LOCATION_LOOKUP_TIMEOUT_MS);
+    }
+
+    private boolean isRecentLocation(@Nullable Location location) {
+        if (location == null) {
+            return false;
+        }
+        // 기기 날짜나 시간 변경과 무관한 기준으로 좌표의 경과 시간을 확인한다.
+        long ageNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+        return ageNanos >= 0 && ageNanos <= LOCATION_MAX_AGE_MS * 1_000_000L;
+    }
+
+    private void lookupAddress(Location location) {
+        _waitingForLocation = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
+        // 조회 시작 좌표를 기준으로 삼아 응답 대기 중에도 30m를 비교한다.
+        _lastAddressLookupLocation = location;
+        int requestId = ++_addressRequestId;
+        if (!Geocoder.isPresent()) {
+            finishAddressLookup(requestId, null, R.string.walk_current_address_unavailable);
+            return;
+        }
+        if (!_hasDisplayedAddress) {
+            _currentLocationText.setText(R.string.walk_current_address_pending);
+        }
+        _addressHandler.postDelayed(_addressTimeout, LOCATION_LOOKUP_TIMEOUT_MS);
+
+        Geocoder geocoder = new Geocoder(requireContext().getApplicationContext(), Locale.KOREA);
+        double latitude = location.getLatitude();
+        double longitude = location.getLongitude();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocation(latitude, longitude, 1, new Geocoder.GeocodeListener() {
+                @Override
+                public void onGeocode(@NonNull List<Address> addresses) {
+                    postAddressResult(requestId, addresses);
+                }
+
+                @Override
+                public void onError(@Nullable String errorMessage) {
+                    postAddressResult(requestId, null);
+                }
+            });
+        } else {
+            ADDRESS_WORKER.execute(() -> {
+                try {
+                    postAddressResult(requestId, geocoder.getFromLocation(latitude, longitude, 1));
+                } catch (java.io.IOException | IllegalArgumentException e) {
+                    postAddressResult(requestId, null);
+                }
+            });
+        }
+    }
+
+    private void postAddressResult(int requestId, @Nullable List<Address> addresses) {
+        Address address = addresses == null || addresses.isEmpty() ? null : addresses.get(0);
+        _addressHandler.post(() -> finishAddressLookup(
+                requestId, address, R.string.walk_current_address_unavailable));
+    }
+
+    private void finishAddressLookup(int requestId, @Nullable Address address, int errorMessage) {
+        if (requestId != _addressRequestId || _currentLocationText == null) {
+            return;
+        }
+        // 완료된 응답도 무효화하되, 다음 이동과 비교할 좌표는 보관한다.
+        _addressRequestId++;
+        _waitingForLocation = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
+        String fullAddress = address == null ? null : address.getAddressLine(0);
+        if (fullAddress == null || fullAddress.trim().isEmpty()) {
+            _currentLocationText.setText(errorMessage);
+            _currentLocationDetail.setVisibility(View.GONE);
+            _hasDisplayedAddress = false;
+            return;
+        }
+
+        Set<String> regionParts = new LinkedHashSet<>();
+        for (String part : new String[]{address.getAdminArea(), address.getLocality(),
+                address.getSubAdminArea(), address.getSubLocality()}) {
+            if (part != null && !part.trim().isEmpty()) {
+                regionParts.add(part.trim());
+            }
+        }
+        String region = String.join(" ", regionParts);
+        boolean hasSeparateRegion = !region.isEmpty() && !region.equals(fullAddress.trim());
+        _currentLocationText.setText(hasSeparateRegion ? region : fullAddress);
+        _currentLocationDetail.setText(fullAddress);
+        _currentLocationDetail.setVisibility(hasSeparateRegion ? View.VISIBLE : View.GONE);
+        _hasDisplayedAddress = true;
+    }
+
+    private void cancelAddressLookup() {
+        // 접기·탭 이동 이후 도착한 응답은 현재 요청 번호와 일치하지 않는다.
+        _addressRequestId++;
+        _waitingForLocation = false;
+        _lastAddressLookupLocation = null;
+        _hasDisplayedAddress = false;
+        _addressHandler.removeCallbacks(_addressTimeout);
     }
 
     private void setupWalkControls(View view) {
@@ -397,10 +601,10 @@ public class WalkFragment extends Fragment {
         dialog.show();
         selection.findViewById(R.id.walk_pet_selection_cancel).setOnClickListener(v -> dialog.dismiss());
 
-        Set<String> selectedPetIds = new LinkedHashSet<>();
+        Map<String, WalkRepository.PetChoice> selectedPets = new LinkedHashMap<>();
         Button startButton = selection.findViewById(R.id.walk_pet_selection_start);
         startButton.setOnClickListener(v -> {
-            if (!selectedPetIds.isEmpty() && startWalk(new ArrayList<>(selectedPetIds))) {
+            if (!selectedPets.isEmpty() && startWalk(selectedPets)) {
                 dialog.dismiss();
             }
         });
@@ -430,10 +634,10 @@ public class WalkFragment extends Fragment {
                 choice.setOnClickListener(v -> checkBox.toggle());
                 checkBox.setOnCheckedChangeListener((button, checked) -> {
                     // 이름이 같은 반려견도 ID로 구분한다.
-                    if (checked) selectedPetIds.add(pet.id);
-                    else selectedPetIds.remove(pet.id);
+                    if (checked) selectedPets.put(pet.id, pet);
+                    else selectedPets.remove(pet.id);
                     choice.setSelected(checked);
-                    int count = selectedPetIds.size();
+                    int count = selectedPets.size();
                     startButton.setEnabled(count > 0);
                     startButton.setText(count == 0 ? getString(R.string.walk_start_action)
                             : getString(R.string.walk_pet_selection_start_count, count));
@@ -447,7 +651,7 @@ public class WalkFragment extends Fragment {
             }
             selectAllButton.setEnabled(true);
             selectAllButton.setOnClickListener(v -> {
-                boolean selectAll = selectedPetIds.size() < choices.size();
+                boolean selectAll = selectedPets.size() < choices.size();
                 for (MaterialCheckBox choice : choices) choice.setChecked(selectAll);
             });
         }, () -> {
@@ -455,7 +659,7 @@ public class WalkFragment extends Fragment {
         });
     }
 
-    private boolean startWalk(ArrayList<String> petIds) {
+    private boolean startWalk(Map<String, WalkRepository.PetChoice> selectedPets) {
         // Service를 실행하기 전에 위치 권한을 확인
         boolean fineGranted = requireContext().checkSelfPermission(
         Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -472,7 +676,18 @@ public class WalkFragment extends Fragment {
 
         // 실행할 Service를 지정
         Intent intent = new Intent(requireContext(), WalkTrackingService.class);
-        intent.putStringArrayListExtra(WalkTrackingService.EXTRA_PET_IDS, petIds);
+        intent.putStringArrayListExtra(WalkTrackingService.EXTRA_PET_IDS,
+                new ArrayList<>(selectedPets.keySet()));
+        // 선택한 반려견별 입력값을 확정해서 Service에 전달한다.
+        Bundle measurements = new Bundle();
+        for (WalkRepository.PetChoice pet : selectedPets.values()) {
+            Integer defaultStride = PetCatalog.defaultDogStrideCm(
+                    requireContext(), pet.size, pet.species, pet.breed);
+            WalkPetMeasurements values = WalkPetMeasurements.resolve(
+                    pet.strideCm, defaultStride, pet.weightKg);
+            measurements.putBundle(pet.id, values.toBundle());
+        }
+        intent.putExtra(WalkTrackingService.EXTRA_PET_MEASUREMENTS, measurements);
 
         try {
             // Android에 Service 시작을 요청
@@ -544,6 +759,51 @@ public class WalkFragment extends Fragment {
         String breedLabel = displayed == null ? "" : displayed.breed;
         breed.setText(breedLabel);
         breed.setVisibility(breedLabel.isEmpty() ? View.GONE : View.VISIBLE);
+        bindActivePetMetricsPanel(view, activeIds);
+    }
+
+    private void bindActivePetMetricsPanel(View view, List<String> activeIds) {
+        WalkPetMetricsPanel panel = view.findViewById(R.id.walk_pet_metrics_panel);
+        View heading = panel.findViewById(R.id.walk_metrics_pager_heading);
+        TextView name = panel.findViewById(R.id.walk_metrics_pager_pet_name);
+        TextView position = panel.findViewById(R.id.walk_metrics_pager_position);
+        heading.setVisibility(activeIds.isEmpty() ? View.GONE : View.VISIBLE);
+        position.setVisibility(activeIds.size() > 1 ? View.VISIBLE : View.GONE);
+
+        String selectedPetId = _viewModel.getMetricsPetId();
+        int selectedIndex = Math.max(0, activeIds.indexOf(selectedPetId));
+        panel.setPages(activeIds.size(), selectedIndex, index -> {
+            String id = activeIds.get(index);
+            _viewModel.selectMetricsPet(id);
+            name.setText(participantLabel(bannerPets, id, index));
+            position.setText(getString(
+                    R.string.walk_metrics_pager_position, index + 1, activeIds.size()));
+            renderActivePetMetrics(view);
+        });
+        if (activeIds.isEmpty()) renderActivePetMetrics(view);
+    }
+
+    private String participantLabel(List<WalkRepository.PetChoice> pets, String id, int index) {
+        for (WalkRepository.PetChoice pet : pets) {
+            if (id.equals(pet.id)) return pet.name;
+        }
+        return getString(R.string.walk_participant_placeholder, index + 1);
+    }
+
+    private void renderActivePetMetrics(View view) {
+        renderPetMetrics(view.findViewById(R.id.walk_step_count_text),
+                view.findViewById(R.id.walk_calories_text), _viewModel.getSelectedPetEstimate());
+    }
+
+    private void renderPetMetrics(
+            TextView stepsText, TextView caloriesText, @Nullable WalkPetEstimate estimate) {
+        Long steps = estimate == null ? null : estimate.steps;
+        stepsText.setText(steps == null ? getString(R.string.walk_metric_placeholder)
+                : getString(R.string.walk_estimated_steps_value,
+                        NumberFormat.getIntegerInstance().format(steps)));
+        Double calories = estimate == null ? null : estimate.caloriesKcal;
+        caloriesText.setText(calories == null ? getString(R.string.walk_metric_placeholder)
+                : getString(R.string.walk_estimated_calories_value, calories));
     }
 
     private void observeWalkingState(View view) {
@@ -554,10 +814,9 @@ public class WalkFragment extends Fragment {
         _viewModel.getWalking().observe(getViewLifecycleOwner(), walking -> {
             // 값이 true일 때만 산책 중으로 판단
             boolean isWalking = Boolean.TRUE.equals(walking);
-            // 산책 중에는 시작 버튼 비활성화
-            startButton.setEnabled(!isWalking);
-            // 산책 중일 때만 종료 버튼 활성화
-            stopButton.setEnabled(isWalking);
+            // 같은 하단 바에 현재 상태에서 실행할 버튼만 표시한다.
+            startButton.setVisibility(isWalking ? View.GONE : View.VISIBLE);
+            stopButton.setVisibility(isWalking ? View.VISIBLE : View.GONE);
             renderPetBanner(view);
         });
 
@@ -582,6 +841,7 @@ public class WalkFragment extends Fragment {
             styledLabel.setSpan(new android.text.style.RelativeSizeSpan(14f / 30f),
                     label.length() - 2, label.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             distanceText.setText(styledLabel);
+            renderActivePetMetrics(view);
         });
 
         // 좌표 목록이 변경되면 실행
@@ -640,10 +900,7 @@ public class WalkFragment extends Fragment {
                 com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         _summaryDialog.show();
 
-        bindSummaryPets(_summaryDialog, summaryView.findViewById(R.id.walk_summary_heading),
-                summaryView.findViewById(R.id.walk_summary_pets_text),
-                summaryView.findViewById(R.id.walk_summary_pets_list),
-                record.getPetIds());
+        bindSummaryPets(_summaryDialog, summaryView, record);
         bindSummaryMap(_summaryDialog, summaryView.findViewById(R.id.walk_summary_map_container),
                 record.getRoute());
 
@@ -914,7 +1171,9 @@ public class WalkFragment extends Fragment {
                 return;
             }
 
-            bindRecordPets(recordView, _viewModel.getRecordPetNames(result, petId));
+            bindRecordPets(recordView, _viewModel.getRecordPets(result, petId));
+
+            if (!result.has("route") || !result.get("route").isJsonArray()) return;
 
             // 경로가 먼저 도착해도 지도 준비가 끝난 뒤 그리도록 요청
             recordMapView.getMapAsync(map -> {
@@ -937,15 +1196,15 @@ public class WalkFragment extends Fragment {
         return routeObserver;
     }
 
-    private void bindRecordPets(View recordView, List<String> names) {
+    private void bindRecordPets(View recordView, List<WalkRepository.RecordPet> pets) {
         TextView status = recordView.findViewById(R.id.walk_record_pets_status);
-        TabLayout tabs = recordView.findViewById(R.id.walk_record_pet_tabs);
         TextView count = recordView.findViewById(R.id.walk_record_pets_count);
         TextView companions = recordView.findViewById(R.id.walk_record_companions);
-        tabs.removeAllTabs();
-        for (String name : names) {
-            tabs.addTab(tabs.newTab().setText(name));
+        List<String> names = new ArrayList<>();
+        for (WalkRepository.RecordPet pet : pets) {
+            names.add(pet.name);
         }
+        bindPetMetricTabs(recordView, names, index -> pets.get(index).estimate);
         boolean hasNames = !names.isEmpty();
         status.setText(R.string.walk_record_pets_unavailable);
         status.setVisibility(hasNames ? View.GONE : View.VISIBLE);
@@ -954,35 +1213,60 @@ public class WalkFragment extends Fragment {
                 ? getString(R.string.walk_record_companions, android.text.TextUtils.join(" · ", names))
                 : "");
         companions.setVisibility(hasNames ? View.VISIBLE : View.GONE);
-        tabs.setVisibility(hasNames ? View.VISIBLE : View.GONE);
     }
 
-    private void bindSummaryPets(android.app.Dialog dialog, TextView heading, TextView petsText,
-                                 TabLayout petTabs, List<String> petIds) {
+    private void bindSummaryPets(android.app.Dialog dialog, View summaryView, WalkRecord record) {
+        TextView heading = summaryView.findViewById(R.id.walk_summary_heading);
+        TextView petsText = summaryView.findViewById(R.id.walk_summary_pets_text);
+        List<String> petIds = record.getPetIds();
         petsText.setText(getString(R.string.walk_summary_pet_activity_count, petIds.size()));
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < petIds.size(); i++) {
+            names.add(participantLabel(bannerPets, petIds.get(i), i));
+        }
+        bindPetMetricTabs(summaryView, names, index -> record.getPetEstimates().get(petIds.get(index)));
+        TabLayout tabs = summaryView.findViewById(R.id.walk_summary_pet_tabs);
         _viewModel.loadWalkPetChoices(requireContext(), pets -> {
             if (!dialog.isShowing() || getView() == null) return;
-            List<String> names = new ArrayList<>();
-            for (String id : petIds) {
-                for (WalkRepository.PetChoice pet : pets) {
-                    if (id.equals(pet.id)) {
-                        names.add(pet.name);
-                        break;
-                    }
-                }
+            for (int i = 0; i < petIds.size(); i++) {
+                names.set(i, participantLabel(pets, petIds.get(i), i));
+                tabs.getTabAt(i).setText(names.get(i));
             }
-            if (!names.isEmpty() && names.size() == petIds.size()) {
-                String headingName = names.size() == 1 ? names.get(0)
-                        : getString(R.string.walk_banner_multiple_pets, names.get(0), names.size() - 1);
+            if (!petIds.isEmpty()) {
+                String firstName = names.get(0);
+                String headingName = petIds.size() == 1 ? firstName
+                        : getString(R.string.walk_banner_multiple_pets, firstName, petIds.size() - 1);
                 heading.setText(getString(R.string.walk_summary_pet_heading, headingName));
-                for (String name : names) {
-                    petTabs.addTab(petTabs.newTab().setText(name));
-                }
-                petTabs.setVisibility(View.VISIBLE);
             }
         }, () -> {
             // 이름 조회에 실패해도 참여 수를 표시하고 저장할 수 있다.
         });
+    }
+
+    private void bindPetMetricTabs(View dialogView, List<String> names,
+                                   IntFunction<WalkPetEstimate> estimateAt) {
+        TabLayout tabs = dialogView.findViewById(R.id.walk_summary_pet_tabs);
+        TextView steps = dialogView.findViewById(R.id.walk_summary_pet_steps);
+        TextView calories = dialogView.findViewById(R.id.walk_summary_pet_calories);
+        tabs.clearOnTabSelectedListeners();
+        tabs.removeAllTabs();
+        tabs.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
+        renderPetMetrics(steps, calories, null);
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                renderPetMetrics(steps, calories, estimateAt.apply(tab.getPosition()));
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {}
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {}
+        });
+        for (String name : names) {
+            tabs.addTab(tabs.newTab().setText(name));
+        }
     }
 
     private void bindSummaryMap(android.app.Dialog dialog, FrameLayout container, List<LatLng> points) {
@@ -1153,7 +1437,7 @@ public class WalkFragment extends Fragment {
         View filters = view.findViewById(R.id.walk_records_filters);
         View listLoading = view.findViewById(R.id.walk_records_loading);
         ChipGroup filterGroup = view.findViewById(R.id.walk_records_filter_group);
-        Chip allChip = addRecordFilterChip(filterGroup, getString(R.string.walk_records_filter_all), null);
+        Chip allChip = addPetChip(filterGroup, getString(R.string.walk_records_filter_all), null);
         filterGroup.check(allChip.getId());
         recordFilterPetId = null;
         filterGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
@@ -1196,12 +1480,14 @@ public class WalkFragment extends Fragment {
             int checked = allChip.getId();
             filters.removeViews(1, filters.getChildCount() - 1);
             for (WalkRepository.PetChoice pet : pets) {
-                Chip choice = addRecordFilterChip(filters, pet.name, pet.id);
+                Chip choice = addPetChip(filters, pet.name, pet.id);
                 if (pet.id.equals(selectedPet)) checked = choice.getId();
             }
             filters.check(checked);
         }, () -> {
             // The existing filters remain available when a refresh fails.
+        }, avatarUrl -> {
+            if (getView() == view && _locationAvatar != null) _locationAvatar.setUrl(avatarUrl);
         });
     }
 
@@ -1213,7 +1499,7 @@ public class WalkFragment extends Fragment {
         }
     }
 
-    private Chip addRecordFilterChip(ChipGroup group, String label, String petId) {
+    private Chip addPetChip(ChipGroup group, String label, String petId) {
         Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_walk_record_filter, group, false);
         chip.setId(View.generateViewId());
         chip.setText(label);
@@ -1272,7 +1558,8 @@ public class WalkFragment extends Fragment {
                         return;
 
                     // Repository에서 배열 여부를 검사한 경로의 좌표 수 확인
-                    int pointCount = result.getAsJsonArray("route").size();
+                    JsonElement route = result.get("route");
+                    int pointCount = route != null && route.isJsonArray() ? route.getAsJsonArray().size() : 0;
 
                     Log.d("WalkRoute", "조회된 경로 좌표 수: " + pointCount);
                 }
@@ -1300,13 +1587,19 @@ public class WalkFragment extends Fragment {
         MapFragment mapFragment = (MapFragment) getChildFragmentManager().findFragmentById(R.id.walk_map_fragment);
 
         if (mapFragment != null) {
+            Lifecycle viewLifecycle = getViewLifecycleOwner().getLifecycle();
             //비동기로 가져오도록 설정
             mapFragment.getMapAsync(map -> {
                 //기다리는 동안 산책 화면이 제거됐는지 확인
-                if (getView() == null)
+                if (viewLifecycle.getCurrentState() == Lifecycle.State.DESTROYED)
                     return;
                 //네이버 지도 객체 할당
                 _naverMap = map;
+                _placeLayer.attach(map);
+                // 화면이 시작된 뒤 지도가 준비된 경우에도 위치 수신을 연결한다.
+                if (viewLifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                    map.addOnLocationChangeListener(_mapLocationListener);
+                }
                 // 산책 탭 진입 시 주변 거리가 잘 보이도록 초기 확대 수준 설정
                 map.moveCamera(CameraUpdate.zoomTo(16));
                 // 지도에 위치 정보를 공급
@@ -1315,6 +1608,7 @@ public class WalkFragment extends Fragment {
                 map.getUiSettings().setLocationButtonEnabled(true);
                 // 현재 위치를 표시하고 카메라도 따라 이동
                 map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                _locationAvatar.attach(map.getLocationOverlay());
 
                 // 사용자가 지도를 움직이는 동안에는 이전 자동 복귀 예약을 취소
                 map.addOnCameraChangeListener((reason, animated) -> {
