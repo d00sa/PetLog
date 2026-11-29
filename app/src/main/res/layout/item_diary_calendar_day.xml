@@ -36,46 +36,13 @@
         android:textColor="@color/diary_text_primary"
         android:textSize="13sp" />
 
-    <!-- 발자국 표시 (ic_pet). 산책 완료 = 주황, 일기 작성 = 파랑. 해당하는 것만 보인다 -->
-    <LinearLayout
-        android:id="@+id/layoutMarks"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <ImageView
-            android:id="@+id/ivMarkWalk"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:contentDescription="산책 완료"
-            android:src="@drawable/ic_pet"
-            app:tint="@color/diary_mark_walk"
-            android:visibility="gone"
-            tools:visibility="visible" />
-
-        <ImageView
-            android:id="@+id/ivMarkDiary"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:contentDescription="일기 작성"
-            android:src="@drawable/ic_pet"
-            app:tint="@color/diary_mark_diary"
-            android:visibility="gone"
-            tools:visibility="visible" />
-    </LinearLayout>
-
-    <!-- 산책 거리 칩 (사진이 있을 때 하단에 표시) -->
+    <!-- 산책 거리 칩: 산책한 날 하단에 표시 (사진 유무와 상관없이) -->
     <TextView
         android:id="@+id/tvKm"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="4dp"
+        android:layout_marginBottom="6dp"
         android:background="@drawable/diary_bg_chip_km"
         android:drawablePadding="2dp"
         android:paddingStart="5dp"
