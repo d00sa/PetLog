@@ -20,21 +20,30 @@ import com.naver.maps.map.overlay.LocationOverlay;
 import com.naver.maps.map.overlay.OverlayImage;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 
-/** 산책 탭의 기존 위치 오버레이에 계정 사진 아이콘을 적용한다. */
+/** 산책 탭의 현재 위치 오버레이에 선택한 반려견 사진을 적용한다. */
 final class WalkLocationAvatar {
+    interface PhotoUrlLoader {
+        void load(String petId, String photoPath, Consumer<String> result);
+    }
+
     private final RequestManager requests;
+    private final PhotoUrlLoader photoUrlLoader;
     private final int iconSizePx;
     private final int borderPx;
     private final int borderColor;
     private LocationOverlay overlay;
-    private String url;
+    private String petId;
+    private String photoPath;
+    private long selectionVersion;
     private CustomTarget<Bitmap> target;
     private OverlayImage avatarIcon;
     private boolean started;
 
-    WalkLocationAvatar(Context context, RequestManager requests) {
+    WalkLocationAvatar(Context context, RequestManager requests, PhotoUrlLoader photoUrlLoader) {
         this.requests = requests;
+        this.photoUrlLoader = photoUrlLoader;
         iconSizePx = dpToPx(context, 40);
         borderPx = dpToPx(context, 2);
         borderColor = context.getColor(R.color.walk_action_start);
@@ -45,35 +54,47 @@ final class WalkLocationAvatar {
         applyIcon();
     }
 
-    void setUrl(@Nullable String url) {
-        if (Objects.equals(this.url, url)) return;
-        this.url = url;
+    void setPetPhoto(@Nullable String petId, @Nullable String photoPath) {
+        if (Objects.equals(this.petId, petId) && Objects.equals(this.photoPath, photoPath)) return;
+        this.petId = petId;
+        this.photoPath = photoPath;
+        selectionVersion++;
         clearRequest();
         avatarIcon = null;
         applyIcon();
-        loadIfNeeded();
+        requestPhoto();
     }
 
     void start() {
         started = true;
-        loadIfNeeded();
+        requestPhoto();
     }
 
     void stop() {
         started = false;
+        selectionVersion++;
         if (avatarIcon == null) clearRequest();
     }
 
     void dispose() {
-        started = false;
+        stop();
         clearRequest();
         avatarIcon = null;
         applyIcon();
         overlay = null;
     }
 
-    private void loadIfNeeded() {
-        if (!started || url == null || target != null) return;
+    private void requestPhoto() {
+        if (!started || petId == null || photoPath == null || avatarIcon != null) return;
+        long version = selectionVersion;
+        // 스와이프 후 이전 반려견의 서명 URL이 도착해도 현재 마커를 바꾸지 않는다.
+        photoUrlLoader.load(petId, photoPath, url -> {
+            if (!started || version != selectionVersion || url == null) return;
+            loadBitmap(url);
+        });
+    }
+
+    private void loadBitmap(String url) {
         int photoSizePx = iconSizePx - 2 * borderPx;
         target = new CustomTarget<Bitmap>(photoSizePx, photoSizePx) {
             @Override

@@ -5,9 +5,9 @@ import androidx.lifecycle.ViewModel;
 
 import android.content.Context;
 
+import com.example.petlog.feature.pet.data.PetRepository;
 import com.google.gson.JsonObject;
 
-import com.naver.maps.geometry.LatLng;
 import java.util.List;
 import java.util.Collections;
 import java.util.function.Consumer;
@@ -18,10 +18,12 @@ public class WalkViewModel extends ViewModel {
     private String metricsPetId;
 
     // 화면은 Repository에 보관된 공통 산책 상태를 관찰
-    public LiveData<Boolean> getWalking() {return _repository.getWalking();}
+    public LiveData<WalkRepository.WalkState> getWalkState() {
+        return _repository.getWalkState();
+    }
 
     // Repository의 좌표 목록을 Fragment가 관찰할 수 있도록 함
-    public LiveData<List<LatLng>> getRoute() {return _repository.getRoute();}
+    public LiveData<WalkRoute> getRoute() {return _repository.getRoute();}
 
     // Repository의 누적 이동 거리를 Fragment가 관찰할 수 있도록 전달
     public LiveData<Double> getDistanceMeters() {return _repository.getDistanceMeters();}
@@ -103,12 +105,11 @@ public class WalkViewModel extends ViewModel {
     void loadWalkPetChoices(Context context,
                             Consumer<List<WalkRepository.PetChoice>> result,
                             Runnable failure) {
-        loadWalkPetChoices(context, result, failure, null);
+        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure);
     }
 
-    void loadWalkPetChoices(Context context, Consumer<List<WalkRepository.PetChoice>> result,
-                            Runnable failure, Consumer<String> avatarResult) {
-        _repository.loadWalkPetChoices(context.getApplicationContext(), result, failure, avatarResult);
+    void loadPetPhotoUrl(Context context, String petId, String photoPath, Consumer<String> result) {
+        new PetRepository(context.getApplicationContext()).photoUrl(petId, photoPath, result);
     }
 
 }

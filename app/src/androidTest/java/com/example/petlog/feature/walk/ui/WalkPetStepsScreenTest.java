@@ -71,6 +71,8 @@ public class WalkPetStepsScreenTest {
                     navigation.setSelectedItemId(R.id.walkFragment);
                 });
                 assertWalkAction(false);
+                onView(withId(R.id.walk_metrics_pager_pet_name))
+                        .check(matches(withEffectiveVisibility(GONE)));
                 scenario.onActivity(activity -> {
                     repository.clearRoute();
                     repository.startTimeRecording(Arrays.asList("test-first", "test-second"), pets);
@@ -80,12 +82,12 @@ public class WalkPetStepsScreenTest {
                 scenario.onActivity(activity -> {
                     View panel = activity.findViewById(R.id.walk_pet_metrics_panel);
                     panel.requestRectangleOnScreen(new Rect(0, 0, panel.getWidth(), panel.getHeight()), true);
-                    assertMetric(activity, R.id.walk_metrics_pager_position, "1/2");
+                    assertMetric(activity, R.id.walk_metrics_pager_pet_name, "반려견 1");
                     assertMetric(activity, R.id.walk_calories_text, "2.5 kcal");
                 });
                 onView(withId(R.id.walk_pet_metrics_panel)).perform(swipeLeft());
                 onView(withId(R.id.walk_metrics_pager_pet_name)).check(matches(withText("반려견 2")));
-                onView(withId(R.id.walk_metrics_pager_position)).check(matches(withText("2/2")));
+                onView(withId(R.id.walk_step_count_text)).check(matches(withText("2,000보")));
                 onView(withId(R.id.walk_calories_text)).check(matches(withText("3.8 kcal")));
                 onView(withId(R.id.walk_pet_metrics_panel)).perform(swipeRight());
                 onView(withId(R.id.walk_metrics_pager_pet_name)).check(matches(withText("반려견 1")));
@@ -105,7 +107,6 @@ public class WalkPetStepsScreenTest {
                 assertWalkAction(true);
                 scenario.onActivity(activity -> {
                     assertMetric(activity, R.id.walk_metrics_pager_pet_name, "반려견 2");
-                    assertMetric(activity, R.id.walk_metrics_pager_position, "2/2");
                     assertMetric(activity, R.id.walk_step_count_text, "4,000보");
                     assertMetric(activity, R.id.walk_calories_text, "7.6 kcal");
                     repository.stopTimeRecording();
@@ -128,7 +129,6 @@ public class WalkPetStepsScreenTest {
 
                 scenario.onActivity(activity ->
                         repository.startTimeRecording(java.util.Collections.singletonList("test-first"), pets));
-                onView(withId(R.id.walk_metrics_pager_position)).check(matches(withEffectiveVisibility(GONE)));
                 onView(withId(R.id.walk_metrics_pager_pet_name)).check(matches(withText("반려견 1")));
             } finally {
                 scenario.onActivity(activity -> {

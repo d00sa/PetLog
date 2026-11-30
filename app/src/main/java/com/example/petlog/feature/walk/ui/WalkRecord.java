@@ -1,7 +1,5 @@
 package com.example.petlog.feature.walk.ui;
 
-import com.naver.maps.geometry.LatLng;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,8 +19,8 @@ public class WalkRecord {
     // 산책 종료 시 확정한 누적 이동 거리, 단위는 미터(m)
     private final double _distanceMeters;
 
-    // 산책 중 수집한 좌표 목록
-    private final List<LatLng> _route;
+    // 산책 종료 시점의 구간별 좌표
+    private final WalkRoute _route;
     private final List<String> _petIds;
     private final Map<String, WalkPetEstimate> _petEstimates;
 
@@ -35,7 +33,7 @@ public class WalkRecord {
             long endedAtMillis,
             long elapsedMillis,
             double distanceMeters,
-            List<LatLng> route,
+            WalkRoute route,
             List<String> petIds,
             Map<String, WalkPetEstimate> petEstimates) {
 
@@ -44,9 +42,7 @@ public class WalkRecord {
         _elapsedMillis = elapsedMillis;
         _distanceMeters = distanceMeters;
 
-        // 다음 산책에서 원본 목록이 바뀌어도 이 기록은 유지
-        // 외부에서 기록의 좌표를 추가·삭제하지 못하도록 함
-        _route = List.copyOf(route);
+        _route = route;
         // 다음 산책의 선택이 바뀌어도 이 기록의 참여 반려견은 유지한다.
         _petIds = Collections.unmodifiableList(new ArrayList<>(petIds));
         _petEstimates = Map.copyOf(petEstimates);
@@ -62,7 +58,7 @@ public class WalkRecord {
     // 이 산책 기록에 확정된 최종 이동 거리를 미터 단위로 반환
     public double getDistanceMeters() {return _distanceMeters;}
 
-    public List<LatLng> getRoute() {return _route;}
+    public WalkRoute getRoute() {return _route;}
 
     public List<String> getPetIds() {return _petIds;}
     public Map<String, WalkPetEstimate> getPetEstimates() {return _petEstimates;}

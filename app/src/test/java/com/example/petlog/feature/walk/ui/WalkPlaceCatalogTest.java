@@ -3,8 +3,10 @@ package com.example.petlog.feature.walk.ui;
 import org.junit.Test;
 
 import java.io.StringReader;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -21,7 +23,8 @@ public class WalkPlaceCatalogTest {
         json.append(place("pet_supply_store", "가장 가까운 용품점", 0.0001)).append("]}");
 
         WalkPlaceCatalog catalog = WalkPlaceCatalog.read(new StringReader(json.toString()));
-        List<WalkPlaceCatalog.Place> nearby = catalog.findNearby(WalkPlaceCatalog.Filter.HOSPITAL, 0, 0);
+        List<WalkPlaceCatalog.Place> nearby = catalog.findNearby(
+                EnumSet.of(WalkPlaceCatalog.Filter.HOSPITAL), 0, 0);
 
         assertEquals(10, nearby.size());
         assertEquals("병원 1", nearby.get(0).name);
@@ -35,12 +38,13 @@ public class WalkPlaceCatalogTest {
                 + place("pet_friendly_park", "1km 밖 공원", 0.00901) + "]}";
         WalkPlaceCatalog catalog = WalkPlaceCatalog.read(new StringReader(json));
 
-        List<WalkPlaceCatalog.Place> nearby = catalog.findNearby(WalkPlaceCatalog.Filter.FACILITY, 0, 0);
+        List<WalkPlaceCatalog.Place> nearby = catalog.findNearby(
+                EnumSet.of(WalkPlaceCatalog.Filter.FACILITY), 0, 0);
 
         assertEquals(2, nearby.size());
         assertEquals("동반 공원", nearby.get(0).name);
         assertEquals("놀이터", nearby.get(1).name);
-        assertTrue(catalog.findNearby(WalkPlaceCatalog.Filter.STORE, 0, 0).isEmpty());
+        assertTrue(catalog.findNearby(EnumSet.of(WalkPlaceCatalog.Filter.STORE), 0, 0).isEmpty());
     }
 
     @Test
@@ -56,7 +60,7 @@ public class WalkPlaceCatalogTest {
                 + "\"phone\":\"02-123-4567\",\"conditions\":\"목줄 착용\",\"dataAsOf\":\"2025-03-24\"}]}";
         WalkPlaceCatalog catalog = WalkPlaceCatalog.read(new StringReader(json));
         WalkPlaceCatalog.Place park = catalog.findNearby(
-                WalkPlaceCatalog.Filter.FACILITY, 37.55, 126.9).get(0);
+                EnumSet.of(WalkPlaceCatalog.Filter.FACILITY), 37.55, 126.9).get(0);
 
         assertEquals("공원로 1", park.address);
         assertEquals("02-123-4567", park.phone);
@@ -87,11 +91,33 @@ public class WalkPlaceCatalogTest {
                 WalkPlaceCatalog.Filter.CAFE, "카페", WalkPlaceCatalog.Filter.LODGING, "숙소");
 
         expectedNames.forEach((filter, name) -> {
-            List<WalkPlaceCatalog.Place> results = catalog.findNearby(filter, 0, 0);
+            List<WalkPlaceCatalog.Place> results = catalog.findNearby(EnumSet.of(filter), 0, 0);
             assertEquals(filter.name(), 1, results.size());
             assertEquals(name, results.get(0).name);
         });
-        assertTrue(catalog.findNearby(WalkPlaceCatalog.Filter.FACILITY, 0, 0).isEmpty());
+        assertTrue(catalog.findNearby(EnumSet.of(WalkPlaceCatalog.Filter.FACILITY), 0, 0).isEmpty());
+    }
+
+    @Test
+    public void keepsNearestPlacePerSelectedFilterBeforeFillingTenSlotsByDistance() {
+        StringBuilder json = new StringBuilder("{\"places\":[");
+        for (int i = 11; i >= 1; i--) {
+            json.append(place("veterinary_hospital", "병원 " + i, i * 0.0004)).append(',');
+        }
+        json.append(place("animal_pharmacy", "약국 2", 0.007)).append(',');
+        json.append(place("animal_pharmacy", "약국 1", 0.006)).append(',');
+        json.append(place("pet_friendly_lodging", "반경 밖 숙소", 0.01)).append(',');
+        json.append(place("pet_friendly_cafe", "선택하지 않은 카페", 0.0001)).append("]}");
+        WalkPlaceCatalog catalog = WalkPlaceCatalog.read(new StringReader(json.toString()));
+
+        List<WalkPlaceCatalog.Place> nearby = catalog.findNearby(EnumSet.of(
+                WalkPlaceCatalog.Filter.HOSPITAL, WalkPlaceCatalog.Filter.PHARMACY,
+                WalkPlaceCatalog.Filter.LODGING), 0, 0);
+
+        assertEquals(List.of("병원 1", "약국 1", "병원 2", "병원 3", "병원 4",
+                        "병원 5", "병원 6", "병원 7", "병원 8", "병원 9"),
+                nearby.stream().map(place -> place.name).collect(Collectors.toList()));
+        assertTrue(catalog.findNearby(EnumSet.noneOf(WalkPlaceCatalog.Filter.class), 0, 0).isEmpty());
     }
 
     @Test
