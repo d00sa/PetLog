@@ -4,6 +4,7 @@ import com.example.petlog.feature.walk.ui.data.WalkApi;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.annotation.MainThread;
 
 import android.content.Context;
 
@@ -21,7 +22,6 @@ import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
@@ -30,7 +30,9 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -44,6 +46,8 @@ import retrofit2.Response;
 import java.util.UUID;
 
 public class WalkRepository {
+    public enum WalkState { IDLE, WALKING, PAUSED }
+
     // DB 저장 요청의 진행 상태를 구분합니다.
     public enum SaveState {
         IDLE,     // 아직 저장 요청을 하지 않은 상태
@@ -53,16 +57,19 @@ public class WalkRepository {
     }
 
     //싱글톤
-    private static final WalkRepository INSTANCE = new WalkRepository();
+    private static final WalkRepository INSTANCE =
+            new WalkRepository(SystemClock::elapsedRealtime, System::currentTimeMillis);
     private final Executor placeWorker = Executors.newSingleThreadExecutor();
     // 장소 목록은 이 작업 스레드에서 처음 사용한 뒤 앱 프로세스 동안 재사용한다.
     private WalkPlaceCatalog placeCatalog;
     // 서비스와 화면이 함께 관찰할 산책 상태
     // ViewModel이 새로 만들어져도 같은 Repository의 상태를 읽음
     private final MutableLiveData<Boolean> _walking = new MutableLiveData<>(false);
+    private final MutableLiveData<WalkState> walkState = new MutableLiveData<>(WalkState.IDLE);
 
     // 경로를 구성하는 좌표 목록
-    private final MutableLiveData<List<LatLng>> _route = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<WalkRoute> _route = new MutableLiveData<>(WalkRoute.empty());
+    private boolean startNewRouteSegment;
 
     // 산책 중 누적 이동 거리, 단위는 미터(m)
     // 화면에서 거리 변화를 관찰할 수 있도록 LiveData로 보관
@@ -118,9 +125,10 @@ public class WalkRepository {
         final String size;
         final Integer strideCm;
         final Double weightKg;
+        final String photoPath;
 
         PetChoice(String id, String name, String breed, String species, String size,
-                  Integer strideCm, Double weightKg) {
+                  Integer strideCm, Double weightKg, String photoPath) {
             this.id = id;
             this.name = name;
             this.breed = breed;
@@ -128,6 +136,7 @@ public class WalkRepository {
             this.size = size;
             this.strideCm = strideCm;
             this.weightKg = weightKg;
+            this.photoPath = photoPath;
         }
     }
 
@@ -142,19 +151,20 @@ public class WalkRepository {
     // 조회 실패를 화면에 전달하기 위한 메시지
     // 저장 상태와 조회 상태는 별도로 관리
     private final MutableLiveData<String> _recordsError = new MutableLiveData<>();
-    // 경과 시간 계산의 기준값
-    private long _startedAtElapsedRealtime;
-    // 현재 시간 측정 중인지 구분
-    private boolean _timeRecording = false;
-    // 산책 종료 시 확정한 경과 시간, 나중에 DB에 저장할 값
-    private long _finalElapsedMillis = 0L;
+    private final LongSupplier elapsedClock;
+    private final LongSupplier wallClock;
+    private long segmentStartedAt;
+    // 이미 끝난 기록 구간의 합계. 일시정지나 종료 중에는 이 값이 확정 시간이다.
+    private long accumulatedElapsedMillis;
 
-    //외부에서 객체를 만들지 못하도록 설정
-    private WalkRepository() {}
+    WalkRepository(LongSupplier elapsedClock, LongSupplier wallClock) {
+        this.elapsedClock = elapsedClock;
+        this.wallClock = wallClock;
+    }
 
     public static WalkRepository getInstance() {return INSTANCE;}
 
-    void findNearbyPlaces(Context context, WalkPlaceCatalog.Filter filter, double latitude,
+    void findNearbyPlaces(Context context, Set<WalkPlaceCatalog.Filter> filters, double latitude,
                           double longitude, Consumer<List<WalkPlaceCatalog.Place>> onResult) {
         Context appContext = context.getApplicationContext();
         Handler mainThread = new Handler(Looper.getMainLooper());
@@ -166,7 +176,7 @@ public class WalkRepository {
                         placeCatalog = WalkPlaceCatalog.read(reader);
                     }
                 }
-                List<WalkPlaceCatalog.Place> places = placeCatalog.findNearby(filter, latitude, longitude);
+                List<WalkPlaceCatalog.Place> places = placeCatalog.findNearby(filters, latitude, longitude);
                 mainThread.post(() -> onResult.accept(places));
             } catch (IOException | JsonParseException error) {
                 Log.w("WalkRepository", "Could not load nearby places", error);
@@ -178,8 +188,12 @@ public class WalkRepository {
     // 화면에서는 상태를 직접 변경하지 않고 관찰만 함
     public LiveData<Boolean> getWalking() {return _walking;}
 
-    // ViewModel이 좌표 목록의 변화를 관찰할 수 있도록 제공
-    public LiveData<List<LatLng>> getRoute() {return _route;}
+    public LiveData<WalkState> getWalkState() {
+        return walkState;
+    }
+
+    // ViewModel이 구간별 좌표의 변화를 관찰할 수 있도록 제공
+    public LiveData<WalkRoute> getRoute() {return _route;}
 
     // ViewModel에서 선택한 기록의 경로 조회 결과를 관찰하도록 제공
     public LiveData<JsonObject> getSelectedRecordRoute() {return _selectedRecordRoute;}
@@ -200,14 +214,11 @@ public class WalkRepository {
     // 조회 실패 메시지도 ViewModel을 통해 화면에 전달
     public LiveData<String> getRecordsError() {return _recordsError;}
 
-    // 수신한 위도·경도를 경로 목록에 추가
+    // Service가 통과시킨 좌표만 기록한다. 재개 직후 첫 유효 좌표가 새 선의 시작점이다.
     public void addLocation(double latitude, double longitude) {
-
-        // 기존 목록 복사
-        List<LatLng> updatedRoute = new ArrayList<>(_route.getValue());
-        // 새 위치를 목록 끝에 추가해 이동 순서를 유지
-        updatedRoute.add(new LatLng(latitude, longitude));
-        // 변경된 목록을 저장하고 관찰자에게 전달
+        WalkRoute updatedRoute = _route.getValue().append(
+                new LatLng(latitude, longitude), startNewRouteSegment);
+        startNewRouteSegment = false;
         _route.setValue(updatedRoute);
     }
 
@@ -228,58 +239,68 @@ public class WalkRepository {
         _distanceMeters.setValue(total + distanceMeters);
     }
 
-    // 이전 경로를 빈 목록으로 교체, 화면에도 변경을 전달하도록 함
+    // 새 산책에서는 이전 좌표와 구간을 비운다.
     public void clearRoute() {
-        _route.setValue(new ArrayList<>());
+        startNewRouteSegment = false;
+        _route.setValue(WalkRoute.empty());
     }
 
     // 새 산책의 시간 측정 기준을 기록
+    @MainThread
     public void startTimeRecording(List<String> petIds) {
         startTimeRecording(petIds, Collections.emptyMap());
     }
 
+    @MainThread
     public void startTimeRecording(List<String> petIds, Map<String, WalkPetMeasurements> measurements) {
+        if (walkState.getValue() != WalkState.IDLE) return;
+
         // 선택창의 변경과 무관하게 현재 산책 참여 목록을 유지한다.
         activePetIds = Collections.unmodifiableList(new ArrayList<>(petIds));
         activePetMeasurements = Collections.unmodifiableMap(new LinkedHashMap<>(measurements));
         // 새 산책이므로 이전 결과를 초기화
-        _finalElapsedMillis = 0L;
+        accumulatedElapsedMillis = 0L;
 
         // 새 산책은 이전 산책의 누적 거리와 분리해서 0m부터 측정
         _distanceMeters.setValue(0.0);
 
-        //경과 시간을 계산할 기준값을 기록하고 측정 시작
-        _startedAtElapsedRealtime = SystemClock.elapsedRealtime();
-        _timeRecording = true;
+        segmentStartedAt = elapsedClock.getAsLong();
 
         // 실제 시작 시각을 기록하고 옵저버에게 전달
-        _startedAtMillis.setValue(System.currentTimeMillis());
+        _startedAtMillis.setValue(wallClock.getAsLong());
 
         // 서비스가 산책 측정을 시작했음을 화면에 알림
-        _walking.setValue(true);
+        setWalkState(WalkState.WALKING);
     }
 
-    // 산책 시작 후 얼마나 지났는지 밀리초 단위로 반환
-    public long getElapsedMillis() {
-        // 측정 중이 아니면 확정된 경과 시간을 반환, 산책 시작 전에는 초기값인 0 리턴
-        if (!_timeRecording)
-            return _finalElapsedMillis;
+    @MainThread
+    public void pauseTimeRecording() {
+        if (walkState.getValue() != WalkState.WALKING) return;
+        accumulatedElapsedMillis = getElapsedMillis();
+        setWalkState(WalkState.PAUSED);
+    }
 
-        // 현재 기준값에서 시작할 때 보관한 기준값을 뺌
-        return SystemClock.elapsedRealtime() - _startedAtElapsedRealtime;
+    @MainThread
+    public void resumeTimeRecording() {
+        if (walkState.getValue() != WalkState.PAUSED) return;
+        segmentStartedAt = elapsedClock.getAsLong();
+        startNewRouteSegment = true;
+        setWalkState(WalkState.WALKING);
+    }
+
+    // 완료한 구간과 현재 기록 중인 구간의 시간을 합산한다.
+    public long getElapsedMillis() {
+        if (walkState.getValue() != WalkState.WALKING) return accumulatedElapsedMillis;
+        return accumulatedElapsedMillis + (elapsedClock.getAsLong() - segmentStartedAt);
     }
 
     // 종료 순간의 경과 시간을 확정
+    @MainThread
     public void stopTimeRecording() {
-        // 중복 호출해도 이미 확정한 값은 변경X
-        if (!_timeRecording)
-            return;
+        if (walkState.getValue() == WalkState.IDLE) return;
 
-        //산책 측정을 끄기 전에 최종 경과 시간을 계산해 보관
-        //종료 순간의 시각과 최종 경과 시간을 확정
-        long endedAtMillis = System.currentTimeMillis();
-        _finalElapsedMillis = getElapsedMillis();
-        _timeRecording = false;
+        long endedAtMillis = wallClock.getAsLong();
+        accumulatedElapsedMillis = getElapsedMillis();
         List<String> completedPetIds = activePetIds;
         double finalDistanceMeters = _distanceMeters.getValue();
         // 산책 상태를 비우기 전에 반려견마다 최종 거리로 추정값을 확정한다.
@@ -287,24 +308,30 @@ public class WalkRepository {
         activePetIds = Collections.emptyList();
         activePetMeasurements = Collections.emptyMap();
 
-        // 정상 종료나 서비스 오류로 측정이 끝나면 화면 상태도 함께 변경
-        _walking.setValue(false);
-
         // DB 저장과 화면 표시에서 함께 사용할 완료 기록을 만듦
         WalkRecord record = new WalkRecord(
                 _startedAtMillis.getValue(),
                 endedAtMillis,
-                _finalElapsedMillis,
+                accumulatedElapsedMillis,
                 finalDistanceMeters,
                 _route.getValue(),
                 completedPetIds,
                 completedPetEstimates
         );
 
+        // 완료를 알리기 전에 세션을 닫아 중복 종료가 같은 기록을 다시 만들지 않게 한다.
+        setWalkState(WalkState.IDLE);
         // 새 기록에는 이전 기록의 성공·실패 상태를 적용X
         _saveState.setValue(SaveState.IDLE);
         // 완료 결과를 보관하고 관찰자에게 전달
         _completedRecord.setValue(record);
+    }
+
+    private void setWalkState(WalkState state) {
+        walkState.setValue(state);
+        // 기존 화면에서는 일시정지 중에도 진행 중인 산책으로 취급한다.
+        boolean active = walkState.getValue() != WalkState.IDLE;
+        if (!Boolean.valueOf(active).equals(_walking.getValue())) _walking.setValue(active);
     }
 
     // 저장하지 않을 임시 완료 기록을 비움
@@ -429,7 +456,7 @@ public class WalkRepository {
 
     // 로그인 사용자의 반려견을 찾아 산책 기록 조회를 시작
     void loadWalkPetChoices(Context context, Consumer<List<PetChoice>> result,
-                            Runnable failure, Consumer<String> avatarResult) {
+                            Runnable failure) {
         try {
             WalkApi api = createWalkApi(context);
             api.getCurrentUser().enqueue(new Callback<JsonObject>() {
@@ -439,11 +466,9 @@ public class WalkRepository {
                     if (!response.isSuccessful() || user == null || !user.has("id")
                             || !user.get("id").isJsonPrimitive()) {
                         if (response.errorBody() != null) response.errorBody().close();
-                        if (avatarResult != null) avatarResult.accept(null);
                         failure.run();
                         return;
                     }
-                    if (avatarResult != null) avatarResult.accept(readCurrentUserAvatarUrl(user));
                     // 현재 로그인 사용자가 소유한 반려견만 선택창에 표시한다.
                     api.getPets("eq." + user.get("id").getAsString())
                             .enqueue(new Callback<List<JsonObject>>() {
@@ -467,35 +492,11 @@ public class WalkRepository {
 
                 @Override
                 public void onFailure(Call<JsonObject> call, Throwable error) {
-                    if (avatarResult != null) avatarResult.accept(null);
                     failure.run();
                 }
             });
         } catch (IllegalStateException error) {
-            if (avatarResult != null) avatarResult.accept(null);
             failure.run();
-        }
-    }
-
-    static String readCurrentUserAvatarUrl(JsonObject user) {
-        JsonElement metadata = user.get("user_metadata");
-        if (metadata == null || !metadata.isJsonObject()) return null;
-        JsonObject profile = metadata.getAsJsonObject();
-        String avatar = readHttpsUrl(profile.get("avatar_url"));
-        return avatar != null ? avatar : readHttpsUrl(profile.get("picture"));
-    }
-
-    private static String readHttpsUrl(JsonElement value) {
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-            return null;
-        }
-        String url = value.getAsString().trim();
-        try {
-            URI uri = URI.create(url);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
-                    && uri.getUserInfo() == null ? url : null;
-        } catch (IllegalArgumentException error) {
-            return null;
         }
     }
 
@@ -801,28 +802,14 @@ public class WalkRepository {
         // 산책 종료 시 확정한 이동 거리를 미터 단위로 DB에 저장
         body.addProperty("p_distance_m", record.getDistanceMeters());
 
-        // 이동 순서대로 좌표를 담을 JSON 배열
-        JsonArray routeArray = new JsonArray();
-        // 완료 기록에 보관한 경로를 순서대로 읽음
-        for (LatLng point : record.getRoute()) {
-
-            // 좌표 한 개를 위도·경도 객체로 만듬
-            JsonObject pointJson = new JsonObject();
-            pointJson.addProperty("latitude", point.latitude);
-            pointJson.addProperty("longitude", point.longitude);
-
-            // 배열 끝에 추가하여 이동 순서를 유지
-            routeArray.add(pointJson);
-        }
-
-        // 문자열이 아닌 JSON 배열 자체를 route에 넣기
-        body.add("p_route", routeArray);
+        // 기존 route 배열에 좌표별 구간 번호를 함께 저장한다.
+        body.add("p_route", record.getRoute().toJson());
 
         // JSON을 그대로 보내 계산값이 없는 필드의 null도 유지한다.
         return RequestBody.create(body.toString(), MediaType.get("application/json"));
     }
 
-    private static List<PetChoice> petChoices(List<JsonObject> pets) {
+    static List<PetChoice> petChoices(List<JsonObject> pets) {
         List<PetChoice> choices = new ArrayList<>();
         for (JsonObject pet : pets) {
             if (pet != null && pet.has("id") && !pet.get("id").isJsonNull()
@@ -833,12 +820,16 @@ public class WalkRepository {
                 JsonElement weight = pet.get("weight_kg");
                 JsonElement species = pet.get("species");
                 JsonElement size = pet.get("breed_size");
+                JsonElement photo = pet.get("profile_image_path");
+                String photoPath = photo != null && photo.isJsonPrimitive()
+                        && photo.getAsJsonPrimitive().isString() ? photo.getAsString() : null;
                 choices.add(new PetChoice(
                         pet.get("id").getAsString(), pet.get("name").getAsString(), breed,
                         species != null && !species.isJsonNull() ? species.getAsString() : null,
                         size != null && !size.isJsonNull() ? size.getAsString() : null,
                         stride != null && !stride.isJsonNull() ? stride.getAsInt() : null,
-                        weight != null && !weight.isJsonNull() ? weight.getAsDouble() : null));
+                        weight != null && !weight.isJsonNull() ? weight.getAsDouble() : null,
+                        photoPath == null || photoPath.isBlank() ? null : photoPath));
             }
         }
         return choices;

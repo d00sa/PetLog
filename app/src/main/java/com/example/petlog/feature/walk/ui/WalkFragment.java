@@ -22,6 +22,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import com.bumptech.glide.Glide;
 import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.tabs.TabLayout;
@@ -69,7 +70,6 @@ import com.naver.maps.map.MapView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -91,6 +91,8 @@ public class WalkFragment extends Fragment {
 
     /****************************************************** Variable ******************************************************/
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1000;
+    private static final long PAUSE_TAP_INTERVAL_MS = 400L;
+    private long lastPauseToggleAt = -PAUSE_TAP_INTERVAL_MS;
     //사용자 현재 위치를 가져오는 객체
     private FusedLocationSource _locationSource;
     private Location _latestMapLocation;
@@ -135,7 +137,7 @@ public class WalkFragment extends Fragment {
     private String recordFilterPetId;
 
     // 좌표들을 연결해서 지도 위에 표시할 선
-    private final PolylineOverlay _routeLine = new PolylineOverlay();
+    private final List<PolylineOverlay> _routeLines = new ArrayList<>();
 
     // 알림 권한을 요청하고, 사용자가 선택한 결과를 받음.
     private final ActivityResultLauncher<String> _notificationPermissionLauncher = registerForActivityResult(
@@ -273,7 +275,9 @@ public class WalkFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        _locationAvatar = new WalkLocationAvatar(requireContext(), Glide.with(this));
+        Context appContext = requireContext().getApplicationContext();
+        _locationAvatar = new WalkLocationAvatar(requireContext(), Glide.with(this),
+                (petId, path, result) -> _viewModel.loadPetPhotoUrl(appContext, petId, path, result));
 
         // 화면 설정 후 관찰자를 등록하고 데이터를 조회
         setupWalkControls(view);
@@ -364,7 +368,7 @@ public class WalkFragment extends Fragment {
         _elapsedTimeText = null;
 
         //이전 지도에 연결된 선을 분리
-        _routeLine.setMap(null);
+        removeUnusedRouteLines(_routeLines, 0);
 
         if (_naverMap != null) {
             //지도 객체 할당 해제
@@ -578,6 +582,7 @@ public class WalkFragment extends Fragment {
         Button startButton = view.findViewById(R.id.walk_start_button);
         Button stopButton = view.findViewById(R.id.walk_stop_button);
         startButton.setOnClickListener(v -> showWalkPetSelection());
+        view.findViewById(R.id.walk_pause_button).setOnClickListener(v -> toggleWalkPause());
         stopButton.setOnClickListener(v -> stopWalk());
     }
 
@@ -723,6 +728,25 @@ public class WalkFragment extends Fragment {
         return true;
     }
 
+    private void toggleWalkPause() {
+        WalkRepository.WalkState state = _viewModel.getWalkState().getValue();
+        if (state == null || state == WalkRepository.WalkState.IDLE) return;
+        long now = SystemClock.elapsedRealtime();
+        // 버튼 문구가 바뀌는 사이에 연속으로 눌러도 명령을 한 번만 보낸다.
+        if (now - lastPauseToggleAt < PAUSE_TAP_INTERVAL_MS) return;
+        lastPauseToggleAt = now;
+
+        Context context = requireContext();
+        Intent intent = new Intent(context, WalkTrackingService.class)
+                .setAction(state == WalkRepository.WalkState.PAUSED
+                        ? WalkTrackingService.ACTION_RESUME : WalkTrackingService.ACTION_PAUSE);
+        try {
+            context.startService(intent);
+        } catch (SecurityException | IllegalStateException error) {
+            Toast.makeText(context, R.string.walk_pause_control_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     // 산책 서비스에 종료 요청
     private void stopWalk() {
         // 종료할 Service를 지정
@@ -764,30 +788,36 @@ public class WalkFragment extends Fragment {
 
     private void bindActivePetMetricsPanel(View view, List<String> activeIds) {
         WalkPetMetricsPanel panel = view.findViewById(R.id.walk_pet_metrics_panel);
-        View heading = panel.findViewById(R.id.walk_metrics_pager_heading);
         TextView name = panel.findViewById(R.id.walk_metrics_pager_pet_name);
-        TextView position = panel.findViewById(R.id.walk_metrics_pager_position);
-        heading.setVisibility(activeIds.isEmpty() ? View.GONE : View.VISIBLE);
-        position.setVisibility(activeIds.size() > 1 ? View.VISIBLE : View.GONE);
+        name.setVisibility(activeIds.isEmpty() ? View.GONE : View.VISIBLE);
 
         String selectedPetId = _viewModel.getMetricsPetId();
         int selectedIndex = Math.max(0, activeIds.indexOf(selectedPetId));
         panel.setPages(activeIds.size(), selectedIndex, index -> {
             String id = activeIds.get(index);
             _viewModel.selectMetricsPet(id);
-            name.setText(participantLabel(bannerPets, id, index));
-            position.setText(getString(
-                    R.string.walk_metrics_pager_position, index + 1, activeIds.size()));
+            WalkRepository.PetChoice pet = findPetChoice(bannerPets, id);
+            name.setText(pet == null ? getString(R.string.walk_participant_placeholder, index + 1)
+                    : pet.name);
+            _locationAvatar.setPetPhoto(id, pet == null ? null : pet.photoPath);
             renderActivePetMetrics(view);
         });
-        if (activeIds.isEmpty()) renderActivePetMetrics(view);
+        if (activeIds.isEmpty()) {
+            _locationAvatar.setPetPhoto(null, null);
+            renderActivePetMetrics(view);
+        }
     }
 
     private String participantLabel(List<WalkRepository.PetChoice> pets, String id, int index) {
+        WalkRepository.PetChoice pet = findPetChoice(pets, id);
+        return pet == null ? getString(R.string.walk_participant_placeholder, index + 1) : pet.name;
+    }
+
+    private WalkRepository.PetChoice findPetChoice(List<WalkRepository.PetChoice> pets, String id) {
         for (WalkRepository.PetChoice pet : pets) {
-            if (id.equals(pet.id)) return pet.name;
+            if (id.equals(pet.id)) return pet;
         }
-        return getString(R.string.walk_participant_placeholder, index + 1);
+        return null;
     }
 
     private void renderActivePetMetrics(View view) {
@@ -808,15 +838,17 @@ public class WalkFragment extends Fragment {
 
     private void observeWalkingState(View view) {
         Button startButton = view.findViewById(R.id.walk_start_button);
-        Button stopButton = view.findViewById(R.id.walk_stop_button);
-        // 현재 화면이 살아있는 동안 산책 상태의 변화를 관찰
-        // 콜백 함수를 등록하여 산책 상태가 변경되면 실행되도록 함
-        _viewModel.getWalking().observe(getViewLifecycleOwner(), walking -> {
-            // 값이 true일 때만 산책 중으로 판단
-            boolean isWalking = Boolean.TRUE.equals(walking);
-            // 같은 하단 바에 현재 상태에서 실행할 버튼만 표시한다.
-            startButton.setVisibility(isWalking ? View.GONE : View.VISIBLE);
-            stopButton.setVisibility(isWalking ? View.VISIBLE : View.GONE);
+        View activeActions = view.findViewById(R.id.walk_active_actions);
+        MaterialButton pauseButton = view.findViewById(R.id.walk_pause_button);
+        View pausedStatus = view.findViewById(R.id.walk_paused_status);
+        _viewModel.getWalkState().observe(getViewLifecycleOwner(), state -> {
+            boolean active = state != WalkRepository.WalkState.IDLE;
+            boolean paused = state == WalkRepository.WalkState.PAUSED;
+            startButton.setVisibility(active ? View.GONE : View.VISIBLE);
+            activeActions.setVisibility(active ? View.VISIBLE : View.GONE);
+            pausedStatus.setVisibility(paused ? View.VISIBLE : View.GONE);
+            pauseButton.setText(paused ? R.string.walk_resume_action : R.string.walk_pause_action);
+            pauseButton.setIconResource(paused ? R.drawable.ic_walk_resume : R.drawable.ic_walk_pause);
             renderPetBanner(view);
         });
 
@@ -1160,6 +1192,7 @@ public class WalkFragment extends Fragment {
             map.getUiSettings().setLocationButtonEnabled(false);
         });
 
+        List<PolylineOverlay> lines = new ArrayList<>();
         // 이 요약창에서 선택한 기록의 경로만 처리
         Observer<JsonObject> routeObserver = result -> {
             if (result == null || mapDestroyed[0]) {
@@ -1182,7 +1215,7 @@ public class WalkFragment extends Fragment {
                     return;
                 }
 
-                drawRecordRoute(map, result);
+                drawRecordRoute(map, WalkRoute.fromJson(result.getAsJsonArray("route")), lines);
             });
         };
 
@@ -1269,8 +1302,8 @@ public class WalkFragment extends Fragment {
         }
     }
 
-    private void bindSummaryMap(android.app.Dialog dialog, FrameLayout container, List<LatLng> points) {
-        if (points.isEmpty()) return;
+    private void bindSummaryMap(android.app.Dialog dialog, FrameLayout container, WalkRoute route) {
+        if (route.segments().isEmpty()) return;
         MapView mapView = new MapView(requireContext());
         mapView.onCreate(null);
         container.addView(mapView, new FrameLayout.LayoutParams(
@@ -1286,11 +1319,7 @@ public class WalkFragment extends Fragment {
             if (destroyed[0] || !dialog.isShowing()) return;
             map.setLocationTrackingMode(LocationTrackingMode.None);
             map.getUiSettings().setLocationButtonEnabled(false);
-            if (points.size() == 1) {
-                map.moveCamera(CameraUpdate.scrollAndZoomTo(points.get(0), 16));
-            } else {
-                drawRecordRoute(map, points);
-            }
+            drawRecordRoute(map, route, new ArrayList<>());
         });
     }
 
@@ -1486,8 +1515,6 @@ public class WalkFragment extends Fragment {
             filters.check(checked);
         }, () -> {
             // The existing filters remain available when a refresh fails.
-        }, avatarUrl -> {
-            if (getView() == view && _locationAvatar != null) _locationAvatar.setUrl(avatarUrl);
         });
     }
 
@@ -1629,33 +1656,40 @@ public class WalkFragment extends Fragment {
                     }
                 });
 
-                // 선 두께를 10픽셀로 설정
-                _routeLine.setWidth(10);
                 //지도 준비 전에 받은 좌표나, 화면 재진입 전 수집된 좌표도 표시
                 drawRoute(_viewModel.getRoute().getValue());
             });
         }
     }
 
-    // 전달받은 좌표 목록으로 경로선을 갱신
-    private void drawRoute(List<LatLng> route) {
-        if (_naverMap == null)
-            return;
+    private void drawRoute(WalkRoute route) {
+        if (_naverMap == null || route == null) return;
+        drawRouteLines(_naverMap, route, _routeLines, 10);
+    }
 
-        // 좌표 목록이 없거나 좌표가 1개라면
-        if (route == null || route.size() < 2) {
-            _routeLine.setMap(null);
-            return;
+    private void drawRouteLines(NaverMap map, WalkRoute route,
+                                List<PolylineOverlay> lines, int width) {
+        int used = 0;
+        for (List<LatLng> segment : route.segments()) {
+            if (segment.size() < 2) continue;
+
+            if (used == lines.size()) {
+                PolylineOverlay line = new PolylineOverlay();
+                line.setWidth(width);
+                lines.add(line);
+            }
+            // 구간마다 보간하고 별도 선을 사용해 일시정지 중 이동을 잇지 않는다.
+            PolylineOverlay line = lines.get(used++);
+            line.setCoords(smoothRoute(smoothRoute(segment)));
+            line.setMap(map);
         }
+        removeUnusedRouteLines(lines, used);
+    }
 
-        // 원본 좌표로부터 지도 표시용 경로를 부드럽게 생성
-        List<LatLng> smoothedRoute = smoothRoute(route);
-        // 보간 결과를 한 번 더 다듬어 곡선처럼 부드럽게 표시
-        smoothedRoute = smoothRoute(smoothedRoute);
-        // 보간한 좌표를 경로선에 적용
-        _routeLine.setCoords(smoothedRoute);
-        // 선을 현재 지도에 표시
-        _routeLine.setMap(_naverMap);
+    private void removeUnusedRouteLines(List<PolylineOverlay> lines, int used) {
+        while (lines.size() > used) {
+            lines.remove(lines.size() - 1).setMap(null);
+        }
     }
 
     // 원본 경로는 유지하고 지도에 표시할 부드러운 경로를 새로 생성
@@ -1696,84 +1730,20 @@ public class WalkFragment extends Fragment {
         return smoothed;
     }
 
-    // DB의 route 배열을 지도에서 사용할 좌표 목록으로 변환
-    private List<LatLng> parseRoute(JsonArray route) {
+    private void drawRecordRoute(NaverMap map, WalkRoute route, List<PolylineOverlay> lines) {
+        drawRouteLines(map, route, lines, 6);
+
+        // 카메라는 선을 그릴 수 없는 한 점짜리 구간도 포함해 전체 기록을 보여준다.
         List<LatLng> points = new ArrayList<>();
-
-        if (route == null)
-            return points;
-
-        for (JsonElement element : route) {
-            // 잘못된 좌표를 건너뛰어 엉뚱한 경로를 연결하지 않도록 중단
-            if (!element.isJsonObject()) {
-                return new ArrayList<>();
-            }
-
-            JsonObject point = element.getAsJsonObject();
-            JsonElement latitude = point.get("latitude");
-            JsonElement longitude = point.get("longitude");
-
-            // 위도·경도가 숫자인지 확인
-            if (latitude == null || longitude == null
-                    || !latitude.isJsonPrimitive()
-                    || !longitude.isJsonPrimitive()
-                    || !latitude.getAsJsonPrimitive().isNumber()
-                    || !longitude.getAsJsonPrimitive().isNumber()) {
-                return new ArrayList<>();
-            }
-
-            try {
-                double lat = latitude.getAsDouble();
-                double lng = longitude.getAsDouble();
-
-                // 지도 좌표로 사용할 수 있는 범위인지 확인
-                if (Double.isNaN(lat) || Double.isInfinite(lat)
-                        || Double.isNaN(lng) || Double.isInfinite(lng)
-                        || lat < -90 || lat > 90
-                        || lng < -180 || lng > 180) {
-                    return new ArrayList<>();
-                }
-
-                // 저장된 순서를 유지하여 좌표 추가
-                points.add(new LatLng(lat, lng));
-
-            } catch (NumberFormatException error) {
-                return new ArrayList<>();
-            }
+        for (List<LatLng> segment : route.segments()) {
+            points.addAll(segment);
         }
-
-        return points;
-    }
-
-    // 선택한 기록의 경로를 전달받은 지도에 표시
-    private void drawRecordRoute(NaverMap map, JsonObject result) {
-        // 저장된 JSON 좌표를 지도용 좌표로 변환
-        List<LatLng> points = parseRoute(
-                result.getAsJsonArray("route")
-        );
-        drawRecordRoute(map, points);
-    }
-
-    private void drawRecordRoute(NaverMap map, List<LatLng> points) {
-        // 선을 그리려면 최소 두 개의 좌표가 필요
-        if (points.size() < 2) {
+        if (points.isEmpty()) return;
+        if (points.size() == 1) {
+            map.moveCamera(CameraUpdate.scrollAndZoomTo(points.get(0), 16));
             return;
         }
 
-        // 현재 산책의 _routeLine과 별도로 기록 조회용 선을 생성
-        PolylineOverlay recordLine = new PolylineOverlay();
-
-        // 기존 산책 화면처럼 두 번 보간하여 부드럽게 표시
-        List<LatLng> smoothed = smoothRoute(points);
-        smoothed = smoothRoute(smoothed);
-
-        recordLine.setCoords(smoothed);
-        recordLine.setWidth(6);
-
-        // 메인 지도가 아니라 요약창의 지도에 연결
-        recordLine.setMap(map);
-
-        // 원본 경로의 모든 좌표를 포함하는 사각형 영역을 계산
         LatLngBounds bounds = LatLngBounds.from(
                 points.toArray(new LatLng[0])
         );

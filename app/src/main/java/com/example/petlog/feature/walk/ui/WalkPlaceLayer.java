@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.view.Gravity;
@@ -29,10 +30,14 @@ import com.naver.maps.map.NaverMap;
 import com.naver.maps.map.overlay.Marker;
 import com.naver.maps.map.overlay.OverlayImage;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 final class WalkPlaceLayer {
@@ -41,13 +46,13 @@ final class WalkPlaceLayer {
     private final TextView status;
     private final View settings;
     private final Supplier<Location> latestLocation;
-    private final List<Marker> markers = new ArrayList<>();
+    private final Map<WalkPlaceCatalog.Place, Marker> markers = new HashMap<>();
     private final Map<WalkPlaceCatalog.Type, OverlayImage> icons = new EnumMap<>(WalkPlaceCatalog.Type.class);
+    private final Set<WalkPlaceCatalog.Filter> selectedFilters = new LinkedHashSet<>();
     private final Runnable locationTimeout = () -> showStatus(R.string.walk_current_location_unavailable);
 
     private NaverMap map;
     private boolean started;
-    private WalkPlaceCatalog.Filter filter;
     private Location lastSearchLocation;
     private int requestId;
     private WalkPlaceDetails details;
@@ -57,11 +62,13 @@ final class WalkPlaceLayer {
         this.latestLocation = latestLocation;
         status = view.findViewById(R.id.walk_place_status);
         settings = view.findViewById(R.id.walk_place_settings);
-        settings.setOnClickListener(anchor -> showFilterPopup());
+        settings.setOnClickListener(anchor -> {
+            if (filterPopup == null) showFilterPopup();
+            else filterPopup.dismiss();
+        });
     }
 
     private void showFilterPopup() {
-        if (filterPopup != null) return;
         Context context = settings.getContext();
         LinearLayout menu = (LinearLayout) LayoutInflater.from(context).inflate(
                 R.layout.popup_walk_place_filters, (ViewGroup) settings.getParent(), false);
@@ -76,6 +83,7 @@ final class WalkPlaceLayer {
         addFilterOption(options, R.string.walk_place_filter_grooming, WalkPlaceCatalog.Filter.GROOMING);
         addFilterOption(options, R.string.walk_place_filter_cafe, WalkPlaceCatalog.Filter.CAFE);
         addFilterOption(options, R.string.walk_place_filter_lodging, WalkPlaceCatalog.Filter.LODGING);
+        updateFilterRows(options);
 
         PopupWindow popup = new PopupWindow(menu, menu.getMinimumWidth(),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
@@ -85,8 +93,10 @@ final class WalkPlaceLayer {
         popup.setOnDismissListener(() -> filterPopup = null);
         filterPopup = popup;
         popup.showAsDropDown(settings, 0, 0, Gravity.END);
-        if (filter != null) {
-            View selected = options.findViewWithTag(filter);
+        if (!selectedFilters.isEmpty()) {
+            WalkPlaceCatalog.Filter latest = null;
+            for (WalkPlaceCatalog.Filter selected : selectedFilters) latest = selected;
+            View selected = options.findViewWithTag(latest);
             if (selected != null) {
                 scroll.post(() -> scroll.scrollTo(0, Math.max(0, selected.getBottom() - scroll.getHeight())));
             }
@@ -99,22 +109,35 @@ final class WalkPlaceLayer {
                 .inflate(R.layout.item_walk_place_filter, menu, false);
         row.setText(label);
         row.setTag(option);
-        row.setChecked(filter == option);
-        if (row.isChecked()) {
-            row.setCheckMarkDrawable(R.drawable.ic_walk_place_check);
-            ColorStateList highlight = AppCompatResources.getColorStateList(
-                    menu.getContext(), R.color.walk_record_filter_background);
-            row.setBackgroundColor(highlight.getColorForState(row.getDrawableState(), highlight.getDefaultColor()));
-        }
         row.setOnClickListener(view -> {
-            if (filterPopup != null) filterPopup.dismiss();
-            if (filter == option) return;
-            filter = option;
-            settings.setSelected(filter != null);
-            resetSearch();
+            if (option == null && selectedFilters.isEmpty()) return;
+            if (option == null) selectedFilters.clear();
+            else if (!selectedFilters.add(option)) selectedFilters.remove(option);
+            updateFilterRows(menu);
+            settings.setSelected(!selectedFilters.isEmpty());
+            invalidateSearch();
+            // 해제한 종류의 핀만 먼저 떼고, 나머지는 새 검색 결과가 올 때까지 표시한다.
+            removeMarkers(place -> !selectedFilters.contains(place.type.filter));
             updateSelection();
         });
         menu.addView(row);
+    }
+
+    private void updateFilterRows(LinearLayout menu) {
+        ColorStateList highlight = AppCompatResources.getColorStateList(
+                menu.getContext(), R.color.walk_record_filter_background);
+        for (int i = 0; i < menu.getChildCount(); i++) {
+            CheckedTextView row = (CheckedTextView) menu.getChildAt(i);
+            Object option = row.getTag();
+            boolean checked = option == null ? selectedFilters.isEmpty() : selectedFilters.contains(option);
+            row.setChecked(checked);
+            row.setCheckMarkDrawable(checked
+                    ? AppCompatResources.getDrawable(menu.getContext(), R.drawable.ic_walk_place_check)
+                    : null);
+            row.setBackgroundColor(checked
+                    ? highlight.getColorForState(row.getDrawableState(), highlight.getDefaultColor())
+                    : Color.TRANSPARENT);
+        }
     }
 
     void attach(NaverMap map) {
@@ -130,7 +153,8 @@ final class WalkPlaceLayer {
     void stop() {
         started = false;
         if (filterPopup != null) filterPopup.dismiss();
-        resetSearch();
+        invalidateSearch();
+        removeMarkers(place -> true);
     }
 
     void detach() {
@@ -145,7 +169,7 @@ final class WalkPlaceLayer {
 
     private void updateSelection() {
         status.removeCallbacks(locationTimeout);
-        if (!started || filter == null) return;
+        if (!started || selectedFilters.isEmpty()) return;
         Location location = latestLocation.get();
         if (location != null && map != null) {
             onLocation(location);
@@ -164,7 +188,7 @@ final class WalkPlaceLayer {
     }
 
     void onLocation(@Nullable Location location) {
-        if (!started || map == null || filter == null || location == null) return;
+        if (!started || map == null || selectedFilters.isEmpty() || location == null) return;
         if (details != null) details.updateDistance(location);
         double lat = location.getLatitude();
         double lon = location.getLongitude();
@@ -176,17 +200,19 @@ final class WalkPlaceLayer {
         status.removeCallbacks(locationTimeout);
         if (markers.isEmpty()) showStatus(R.string.walk_place_searching);
         int searchId = ++requestId;
-        WalkRepository.getInstance().findNearbyPlaces(status.getContext(), filter, lat, lon, places -> {
+        Set<WalkPlaceCatalog.Filter> filters = EnumSet.copyOf(selectedFilters);
+        WalkRepository.getInstance().findNearbyPlaces(status.getContext(), filters, lat, lon, places -> {
             // 필터를 바꾸거나 화면을 나간 뒤 도착한 결과는 지도에 붙이지 않는다.
             if (searchId != requestId) return;
-            clearMarkers();
             if (places == null) {
+                removeMarkers(place -> true);
                 showStatus(R.string.walk_place_unavailable);
-            } else if (places.isEmpty()) {
-                showStatus(R.string.walk_place_empty);
             } else {
-                showStatus(0);
-                for (WalkPlaceCatalog.Place place : places) addMarker(place);
+                removeMarkers(place -> !places.contains(place));
+                for (WalkPlaceCatalog.Place place : places) {
+                    if (!markers.containsKey(place)) addMarker(place);
+                }
+                showStatus(places.isEmpty() ? R.string.walk_place_empty : 0);
             }
         });
     }
@@ -202,7 +228,7 @@ final class WalkPlaceLayer {
             return true;
         });
         marker.setMap(map);
-        markers.add(marker);
+        markers.put(place, marker);
     }
 
     private OverlayImage createIcon(WalkPlaceCatalog.Type type) {
@@ -228,12 +254,11 @@ final class WalkPlaceLayer {
         }
     }
 
-    private void resetSearch() {
+    private void invalidateSearch() {
         requestId++;
         lastSearchLocation = null;
         status.removeCallbacks(locationTimeout);
         if (details != null) details.dismiss();
-        clearMarkers();
         showStatus(0);
     }
 
@@ -248,9 +273,12 @@ final class WalkPlaceLayer {
         sheet.show();
     }
 
-    private void clearMarkers() {
-        for (Marker marker : markers) marker.setMap(null);
-        markers.clear();
+    private void removeMarkers(Predicate<WalkPlaceCatalog.Place> shouldRemove) {
+        markers.entrySet().removeIf(entry -> {
+            if (!shouldRemove.test(entry.getKey())) return false;
+            entry.getValue().setMap(null);
+            return true;
+        });
     }
 
     private void showStatus(@StringRes int message) {

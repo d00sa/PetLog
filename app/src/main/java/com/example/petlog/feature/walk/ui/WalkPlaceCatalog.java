@@ -7,7 +7,9 @@ import com.google.gson.annotations.SerializedName;
 import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 final class WalkPlaceCatalog {
     private static final double EARTH_RADIUS_METERS = 6_371_008.8;
@@ -86,19 +88,28 @@ final class WalkPlaceCatalog {
         return new WalkPlaceCatalog(asset.places);
     }
 
-    List<Place> findNearby(Filter filter, double latitude, double longitude) {
+    List<Place> findNearby(Set<Filter> filters, double latitude, double longitude) {
         List<NearbyPlace> nearby = new ArrayList<>();
         for (Place place : places) {
-            if (place == null || place.type == null || place.type.filter != filter) continue;
+            if (place == null || place.type == null || !filters.contains(place.type.filter)) continue;
             double distance = place.distanceFrom(latitude, longitude);
             if (distance <= SEARCH_RADIUS_METERS) nearby.add(new NearbyPlace(place, distance));
         }
         nearby.sort(Comparator.comparingDouble(place -> place.distanceMeters));
 
-        List<Place> results = new ArrayList<>();
-        for (int i = 0; i < Math.min(nearby.size(), MAX_RESULTS); i++) {
-            results.add(nearby.get(i).place);
+        List<Place> results = new ArrayList<>(MAX_RESULTS);
+        List<Place> remaining = new ArrayList<>(MAX_RESULTS);
+        Set<Filter> represented = EnumSet.noneOf(Filter.class);
+        for (NearbyPlace candidate : nearby) {
+            // 선택한 종류마다 가장 가까운 장소 한 곳을 먼저 확보한다.
+            if (represented.add(candidate.place.type.filter)) {
+                results.add(candidate.place);
+                if (results.size() == MAX_RESULTS) return results;
+            } else if (remaining.size() < MAX_RESULTS) {
+                remaining.add(candidate.place);
+            }
         }
+        results.addAll(remaining.subList(0, Math.min(remaining.size(), MAX_RESULTS - results.size())));
         return results;
     }
 
