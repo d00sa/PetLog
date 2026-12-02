@@ -1,4 +1,6 @@
 package com.example.petlog.feature.walk.ui;
+import com.example.petlog.BuildConfig;
+import com.example.petlog.core.auth.PrivacyConsent;
 import com.example.petlog.feature.pet.ui.PetViewModel;
 import com.example.petlog.feature.pet.ui.PetCatalog;
 import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
@@ -94,6 +96,7 @@ public class WalkFragment extends Fragment {
     private long lastPauseToggleAt = -PAUSE_TAP_INTERVAL_MS;
     //사용자 현재 위치를 가져오는 객체
     private FusedLocationSource _locationSource;
+    private AlertDialog _locationConsent;
     private Location _latestMapLocation;
     private static final long LOCATION_MAX_AGE_MS = 10_000L;
     private static final long LOCATION_LOOKUP_TIMEOUT_MS = 15_000L;
@@ -308,7 +311,9 @@ public class WalkFragment extends Fragment {
             // 산책 화면으로 돌아오면 확대 수준을 16으로 설정
             _naverMap.moveCamera(CameraUpdate.zoomTo(16));
             // 현재 위치를 따라가는 동작도 다시 시작
-            _naverMap.setLocationTrackingMode(LocationTrackingMode.Follow);
+            if (canUseWalkLocation()) {
+                _naverMap.setLocationTrackingMode(LocationTrackingMode.Follow);
+            }
         }
 
         //화면이 보이면 즉시 표시, 이후 1초마다 갱신
@@ -317,6 +322,32 @@ public class WalkFragment extends Fragment {
         if (panel.getVisibility() == View.VISIBLE) {
             startAddressLookup();
         }
+        if (!BuildConfig.LOCAL_PREVIEW && !PrivacyConsent.hasWalkLocationChoice(requireContext())) {
+            showWalkLocationConsent();
+        }
+    }
+
+    private boolean canUseWalkLocation() {
+        return BuildConfig.LOCAL_PREVIEW || PrivacyConsent.allowsWalkLocation(requireContext());
+    }
+
+    private void showWalkLocationConsent() {
+        if (_locationConsent != null && _locationConsent.isShowing()) return;
+        Context context = requireContext();
+        _locationConsent = new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.walk_location_consent_title)
+                .setMessage(R.string.walk_location_consent_message)
+                .setPositiveButton(R.string.walk_location_consent_allow, (dialog, which) -> {
+                    PrivacyConsent.setWalkLocationChoice(context, true);
+                    if (_naverMap != null) {
+                        _naverMap.setLocationSource(_locationSource);
+                        _naverMap.getUiSettings().setLocationButtonEnabled(true);
+                        _naverMap.setLocationTrackingMode(LocationTrackingMode.Follow);
+                    }
+                })
+                .setNegativeButton(R.string.walk_location_consent_later, (dialog, which) ->
+                        PrivacyConsent.setWalkLocationChoice(context, false))
+                .show();
     }
 
     @Override
@@ -342,6 +373,10 @@ public class WalkFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (_locationConsent != null) {
+            _locationConsent.dismiss();
+            _locationConsent = null;
+        }
         _locationAvatar.dispose();
         _locationAvatar = null;
         _placeLayer.detach();
@@ -405,8 +440,13 @@ public class WalkFragment extends Fragment {
         _currentLocationText = detail.findViewById(R.id.walk_current_location_text);
         _currentLocationDetail = detail.findViewById(R.id.walk_current_location_detail);
         int touchSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
-        handle.setOnClickListener(v -> setLocationPanelExpanded(
-                handle, detail, detail.getVisibility() != View.VISIBLE));
+        handle.setOnClickListener(v -> {
+            if (!canUseWalkLocation()) {
+                showWalkLocationConsent();
+                return;
+            }
+            setLocationPanelExpanded(handle, detail, detail.getVisibility() != View.VISIBLE);
+        });
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float startX;
             private float startY;
@@ -460,6 +500,7 @@ public class WalkFragment extends Fragment {
     }
 
     private void startAddressLookup() {
+        if (!canUseWalkLocation()) return;
         cancelAddressLookup();
         _currentLocationDetail.setVisibility(View.GONE);
         Context context = requireContext();
@@ -580,7 +621,10 @@ public class WalkFragment extends Fragment {
         _elapsedTimeText = view.findViewById(R.id.walk_elapsed_time_text);
         Button startButton = view.findViewById(R.id.walk_start_button);
         Button stopButton = view.findViewById(R.id.walk_stop_button);
-        startButton.setOnClickListener(v -> showWalkPetSelection());
+        startButton.setOnClickListener(v -> {
+            if (canUseWalkLocation()) showWalkPetSelection();
+            else showWalkLocationConsent();
+        });
         view.findViewById(R.id.walk_pause_button).setOnClickListener(v -> toggleWalkPause());
         stopButton.setOnClickListener(v -> stopWalk());
     }
@@ -664,6 +708,7 @@ public class WalkFragment extends Fragment {
     }
 
     private boolean startWalk(Map<String, WalkRepository.PetChoice> selectedPets) {
+        if (!canUseWalkLocation()) return false;
         // Service를 실행하기 전에 위치 권한을 확인
         boolean fineGranted = requireContext().checkSelfPermission(
         Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -1589,12 +1634,13 @@ public class WalkFragment extends Fragment {
                 }
                 // 산책 탭 진입 시 주변 거리가 잘 보이도록 초기 확대 수준 설정
                 map.moveCamera(CameraUpdate.zoomTo(16));
-                // 지도에 위치 정보를 공급
-                map.setLocationSource(_locationSource);
-                // 지도에 현재 위치 버튼 표시
-                map.getUiSettings().setLocationButtonEnabled(true);
-                // 현재 위치를 표시하고 카메라도 따라 이동
-                map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                // 앱 동의를 확인한 뒤에만 지도 SDK가 위치 권한을 요청하고 기기 위치를 받습니다.
+                boolean locationAllowed = canUseWalkLocation();
+                map.getUiSettings().setLocationButtonEnabled(locationAllowed);
+                if (locationAllowed) {
+                    map.setLocationSource(_locationSource);
+                    map.setLocationTrackingMode(LocationTrackingMode.Follow);
+                }
                 _locationAvatar.attach(map.getLocationOverlay());
 
                 // 사용자가 지도를 움직이는 동안에는 이전 자동 복귀 예약을 취소

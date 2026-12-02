@@ -24,6 +24,7 @@ import androidx.work.WorkManager;
 
 import com.example.petlog.MainActivity;
 import com.example.petlog.R;
+import com.example.petlog.core.auth.PrivacyConsent;
 import com.example.petlog.core.auth.SessionManager;
 
 import org.json.JSONException;
@@ -48,6 +49,7 @@ public final class CareGoalNotifications {
     private CareGoalNotifications() {}
 
     static String account(Context context) {
+        if (!PrivacyConsent.isAccepted(context)) return null;
         SessionManager.Session session = new SessionManager(context).read();
         if (session == null) return null;
         try {

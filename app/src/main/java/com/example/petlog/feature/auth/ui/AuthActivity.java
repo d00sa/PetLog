@@ -22,17 +22,23 @@ import com.example.petlog.BuildConfig;
 import com.example.petlog.MainActivity;
 import com.example.petlog.R;
 import com.example.petlog.core.auth.GoogleSignInManager;
+import com.example.petlog.core.auth.PrivacyConsent;
+import com.example.petlog.core.auth.SessionManager;
+import com.example.petlog.feature.care.notifications.CareGoalWorker;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 /** 앱 실행 시 세션 상태를 표시하고 Google 계정 선택 화면을 시작합니다. */
 public final class AuthActivity extends AppCompatActivity {
     private final GoogleSignInManager googleSignIn = new GoogleSignInManager();
     private AuthViewModel viewModel;
     private CancellationSignal credentialRequest;
+    private boolean launchGoogleAfterConsent;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_auth);
+        findViewById(R.id.authPrivacyPolicy).setOnClickListener(view -> PrivacyPolicy.show(this));
         requestExactAlarmOnFirstLaunch();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.authRoot), (view, insets) -> {
             Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -42,7 +48,6 @@ public final class AuthActivity extends AppCompatActivity {
         });
 
         View googleButton = findViewById(R.id.googleSignIn);
-        View retryButton = findViewById(R.id.retrySession);
         View progress = findViewById(R.id.authProgress);
         TextView message = findViewById(R.id.authMessage);
 
@@ -57,6 +62,38 @@ public final class AuthActivity extends AppCompatActivity {
             return;
         }
 
+        if (PrivacyConsent.isAccepted(this)) {
+            connectAuthentication(false);
+            return;
+        }
+
+        progress.setVisibility(View.GONE);
+        googleButton.setVisibility(View.VISIBLE);
+        googleButton.setOnClickListener(view -> showPrivacyConsent(true));
+        if (new SessionManager(this).read() != null) {
+            showPrivacyConsent(false);
+        }
+    }
+
+    private void showPrivacyConsent(boolean signInAfterConsent) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.auth_privacy_title)
+                .setMessage(R.string.auth_privacy_notice)
+                .setNegativeButton(R.string.auth_privacy_cancel, null)
+                .setPositiveButton(R.string.auth_privacy_accept, (dialog, which) -> {
+                    PrivacyConsent.accept(this);
+                    connectAuthentication(signInAfterConsent);
+                })
+                .show();
+    }
+
+    private void connectAuthentication(boolean signInAfterConsent) {
+        View googleButton = findViewById(R.id.googleSignIn);
+        View retryButton = findViewById(R.id.retrySession);
+        View progress = findViewById(R.id.authProgress);
+        TextView message = findViewById(R.id.authMessage);
+
+        launchGoogleAfterConsent = signInAfterConsent;
         viewModel = new ViewModelProvider(this).get(AuthViewModel.class);
         googleButton.setOnClickListener(view -> signIn());
         retryButton.setOnClickListener(view -> viewModel.restoreSession());
@@ -76,6 +113,10 @@ public final class AuthActivity extends AppCompatActivity {
             message.setVisibility(state.message == 0 ? View.GONE : View.VISIBLE);
             if (state.message != 0) {
                 message.setText(state.message);
+            }
+            if (launchGoogleAfterConsent && state.mode != AuthViewModel.Mode.BUSY) {
+                launchGoogleAfterConsent = false;
+                if (state.mode == AuthViewModel.Mode.LOGIN && !isFinishing()) signIn();
             }
         });
     }
@@ -100,7 +141,11 @@ public final class AuthActivity extends AppCompatActivity {
     }
 
     private void openMain() {
-        startActivity(new Intent(this, MainActivity.class));
+        Intent main = new Intent(this, MainActivity.class);
+        if (CareGoalWorker.OPEN_CARE.equals(getIntent().getAction())) {
+            main.setAction(CareGoalWorker.OPEN_CARE);
+        }
+        startActivity(main);
         finish();
     }
 

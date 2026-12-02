@@ -14,6 +14,9 @@ public interface AuthApi {
     @POST("auth/v1/token?grant_type=refresh_token")
     Call<TokenResponse> refreshSession(@Body RefreshTokenRequest request);
 
+    @POST("functions/v1/delete-account")
+    Call<Void> deleteAccount();
+
     final class GoogleTokenRequest {
         private final String provider = "google";
         @SerializedName("id_token")

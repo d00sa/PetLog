@@ -18,6 +18,7 @@ import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.NavigationUI;
 
+import com.example.petlog.core.auth.PrivacyConsent;
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.core.auth.SessionManager.Session;
 import com.example.petlog.feature.auth.ui.AccountSettingsFragment.SignOutModel;
@@ -35,6 +36,11 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        if (!BuildConfig.LOCAL_PREVIEW && !PrivacyConsent.isAccepted(this)) {
+            startActivity(new Intent(this, AuthActivity.class).setAction(getIntent().getAction()));
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_main);
 
 
@@ -126,7 +132,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (BuildConfig.LOCAL_PREVIEW) {
+        if (isFinishing() || BuildConfig.LOCAL_PREVIEW) {
             return;
         }
         // 백그라운드에서 돌아올 때도 세션을 확인하고, 필요한 갱신은 인증 화면에 맡깁니다.

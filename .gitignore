@@ -42,3 +42,4 @@ google-services.json
 # Local Supabase migrations
 /supabase/migrations/*
 !/supabase/migrations/202611220002_delete_pet_keep_history.sql
+!/supabase/migrations/202612020001_delete_account.sql

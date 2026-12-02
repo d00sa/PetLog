@@ -30,6 +30,12 @@
             <TextView android:id="@+id/accountSettingsEmail" style="@style/AccountSettingsBody"
                 android:layout_marginTop="4dp" android:textColor="#2F2019"
                 android:textIsSelectable="true" android:textSize="16sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/accountDelete" style="@style/AccountSettingsAction"
+                android:layout_marginTop="8dp" android:text="@string/account_delete"
+                android:textColor="#91382A" app:backgroundTint="#FCEDE8" />
+            <TextView android:id="@+id/accountDeleteStatus" style="@style/AccountSettingsBody"
+                android:accessibilityLiveRegion="polite" android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout style="@style/AccountSettingsCard">
@@ -62,6 +68,9 @@
         <LinearLayout style="@style/AccountSettingsCard">
             <TextView style="@style/AccountSettingsHeading" android:text="@string/account_settings_info" />
             <TextView android:id="@+id/accountAppVersion" style="@style/AccountSettingsBody" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/accountPrivacyPolicy" style="@style/AccountSettingsAction"
+                android:layout_marginTop="8dp" android:text="@string/privacy_policy" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton

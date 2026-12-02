@@ -1,11 +1,13 @@
 package com.example.petlog.feature.auth.data;
 
 import android.content.Context;
+import android.util.Log;
 
 import com.example.petlog.BuildConfig;
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.core.auth.SessionManager.Session;
 import com.example.petlog.core.network.ApiClient;
+import com.example.petlog.feature.walk.ui.WalkRepository;
 import com.google.gson.JsonParseException;
 
 import org.json.JSONException;
@@ -34,10 +36,12 @@ public final class AuthRepository {
     private static final ExecutorService SESSION_EXECUTOR = Executors.newSingleThreadExecutor();
     // 화면과 여러 API 요청이 동시에 같은 갱신 토큰을 쓰지 않도록 세션 변경을 직렬화합니다.
     private static final Object SESSION_LOCK = new Object();
+    private final Context appContext;
     private final SessionManager sessions;
 
     public AuthRepository(Context context) {
-        sessions = new SessionManager(context);
+        appContext = context.getApplicationContext();
+        sessions = new SessionManager(appContext);
     }
 
     public void restoreSession(Consumer<Result> callback) {
@@ -75,6 +79,39 @@ public final class AuthRepository {
             }
             callback.run();
         });
+    }
+
+    public void deleteAccount(Consumer<Boolean> callback) {
+        UUID userId = getLocalUserId();
+        SESSION_EXECUTOR.execute(() -> {
+            if (userId == null || !deleteRemoteAccount(userId)) {
+                callback.accept(false);
+                return;
+            }
+            synchronized (SESSION_LOCK) {
+                if (userId.equals(getLocalUserId())) {
+                    sessions.clear();
+                }
+            }
+            try {
+                WalkRepository.deleteSavedRoutes(appContext, userId);
+            } catch (IOException error) {
+                Log.w("AuthRepository", "Unable to remove saved routes after account deletion.", error);
+            }
+            callback.accept(true);
+        });
+    }
+
+    private boolean deleteRemoteAccount(UUID userId) {
+        try {
+            Response<Void> response = createAuthenticatedService(AuthApi.class, userId)
+                    .deleteAccount().execute();
+            try (ResponseBody error = response.errorBody()) {
+                return response.code() == 204;
+            }
+        } catch (IOException | IllegalStateException error) {
+            return false;
+        }
     }
 
     /** 로그인 후 기능별 Retrofit API를 만들 때 사용하는 진입점입니다. */
