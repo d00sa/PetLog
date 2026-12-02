@@ -22,11 +22,13 @@ import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.petlog.BuildConfig;
 import com.example.petlog.R;
+import com.example.petlog.core.auth.PrivacyConsent;
 import com.example.petlog.core.auth.SessionManager;
 import com.example.petlog.feature.auth.data.AuthRepository;
 import com.example.petlog.feature.care.notifications.CareGoalNotifications;
 import com.example.petlog.feature.care.notifications.CareGoalNotifications.ReminderType;
 import com.example.petlog.feature.care.ui.CareRoutineTimeHistory;
+import com.example.petlog.feature.walk.ui.Service.WalkTrackingService;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
@@ -69,6 +71,7 @@ public final class AccountSettingsFragment extends Fragment {
                         .show());
         ((TextView) view.findViewById(R.id.accountAppVersion)).setText(
                 getString(R.string.account_settings_version, BuildConfig.VERSION_NAME));
+        view.findViewById(R.id.accountPrivacyPolicy).setOnClickListener(v -> PrivacyPolicy.show(context));
 
         SignOutModel model = new ViewModelProvider(requireActivity()).get(SignOutModel.class);
         View signOut = view.findViewById(R.id.accountSignOut);
@@ -78,7 +81,24 @@ public final class AccountSettingsFragment extends Fragment {
                 .setNegativeButton(R.string.account_settings_cancel, null)
                 .setPositiveButton(R.string.account_settings_sign_out, (dialog, button) -> model.signOut())
                 .show());
-        model.signOutState.observe(getViewLifecycleOwner(), state -> signOut.setEnabled(state == SignOutState.IDLE));
+        View delete = view.findViewById(R.id.accountDelete);
+        TextView deleteStatus = view.findViewById(R.id.accountDeleteStatus);
+        delete.setVisibility(BuildConfig.LOCAL_PREVIEW ? View.GONE : View.VISIBLE);
+        delete.setOnClickListener(v -> new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.account_delete)
+                .setMessage(R.string.account_delete_message)
+                .setNegativeButton(R.string.account_settings_cancel, null)
+                .setPositiveButton(R.string.account_delete_confirm, (dialog, button) -> model.deleteAccount())
+                .show());
+        model.state().observe(getViewLifecycleOwner(), state -> {
+            boolean available = state == SignOutState.IDLE || state == SignOutState.DELETE_FAILED;
+            signOut.setEnabled(available);
+            delete.setEnabled(available);
+            deleteStatus.setVisibility(state == SignOutState.DELETING || state == SignOutState.DELETE_FAILED
+                    ? View.VISIBLE : View.GONE);
+            deleteStatus.setText(state == SignOutState.DELETE_FAILED
+                    ? R.string.account_delete_failed : R.string.account_delete_progress);
+        });
     }
 
     @Override
@@ -110,7 +130,7 @@ public final class AccountSettingsFragment extends Fragment {
         }
     }
 
-    public enum SignOutState { IDLE, BUSY, DONE }
+    public enum SignOutState { IDLE, BUSY, DELETING, DELETE_FAILED, DONE }
 
     public static final class SignOutModel extends AndroidViewModel {
         private final MutableLiveData<SignOutState> signOutState = new MutableLiveData<>(SignOutState.IDLE);
@@ -124,12 +144,34 @@ public final class AccountSettingsFragment extends Fragment {
         }
 
         void signOut() {
-            if (signOutState.getValue() != SignOutState.IDLE) return;
+            if (!canStart()) return;
             signOutState.setValue(SignOutState.BUSY);
-            new AuthRepository(getApplication()).signOut(() -> {
-                CareGoalNotifications.onSignOut(getApplication());
-                signOutState.postValue(SignOutState.DONE);
+            new AuthRepository(getApplication()).signOut(this::finishSession);
+        }
+
+        void deleteAccount() {
+            if (!canStart()) return;
+            signOutState.setValue(SignOutState.DELETING);
+            new AuthRepository(getApplication()).deleteAccount(deleted -> {
+                if (!deleted) {
+                    signOutState.postValue(SignOutState.DELETE_FAILED);
+                    return;
+                }
+                CareRoutineTimeHistory.clear(getApplication());
+                getApplication().stopService(new Intent(getApplication(), WalkTrackingService.class));
+                finishSession();
             });
+        }
+
+        private boolean canStart() {
+            SignOutState current = signOutState.getValue();
+            return current == SignOutState.IDLE || current == SignOutState.DELETE_FAILED;
+        }
+
+        private void finishSession() {
+            PrivacyConsent.clear(getApplication());
+            CareGoalNotifications.onSignOut(getApplication());
+            signOutState.postValue(SignOutState.DONE);
         }
     }
 }

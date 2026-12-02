@@ -54,6 +54,13 @@
             android:text="@string/auth_retry_button"
             android:visibility="gone" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/authPrivacyPolicy"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/privacy_policy" />
+
         <!-- 인증 설정이 없는 디버그 빌드에서만 AuthActivity가 표시합니다. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/openLocalPreview"

@@ -35,12 +35,14 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("docs"))
+
     defaultConfig {
         applicationId = "com.example.petlog"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["NAVER_MAP_CLIENT_ID"] = localProps.getProperty("NAVER_MAP_CLIENT_ID", "u3pus9allb")

@@ -47,6 +47,10 @@ import retrofit2.Response;
 import java.util.UUID;
 
 public class WalkRepository {
+    public static void deleteSavedRoutes(Context context, UUID ownerId) throws IOException {
+        new WalkRouteLocalStore(context.getNoBackupFilesDir()).deleteAccountRoutes(ownerId);
+    }
+
     public enum WalkState { IDLE, WALKING, PAUSED }
 
     // 기기와 서버 저장 요청의 진행 상태를 구분합니다.
