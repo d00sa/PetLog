@@ -106,7 +106,7 @@ public class WalkSavedPetMetricsScreenTest {
             listItem.addProperty("id", detail.get("id").getAsString());
             open.invoke(fragment, listItem);
             // 로그인과 DB 없이 실제 상세 응답 처리 경로에 테스트 데이터를 전달한다.
-            ((MutableLiveData<JsonObject>) WalkRepository.getInstance().getSelectedRecordRoute())
+            ((MutableLiveData<JsonObject>) WalkRepository.getInstance().getSelectedRecordDetails())
                     .setValue(detail);
         } catch (ReflectiveOperationException error) {
             throw new AssertionError(error);

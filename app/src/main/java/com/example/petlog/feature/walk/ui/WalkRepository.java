@@ -41,6 +41,7 @@ import android.util.Log;
 import retrofit2.Call;
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
+import okhttp3.ResponseBody;
 import retrofit2.Callback;
 import retrofit2.Response;
 import java.util.UUID;
@@ -48,7 +49,7 @@ import java.util.UUID;
 public class WalkRepository {
     public enum WalkState { IDLE, WALKING, PAUSED }
 
-    // DB 저장 요청의 진행 상태를 구분합니다.
+    // 기기와 서버 저장 요청의 진행 상태를 구분합니다.
     public enum SaveState {
         IDLE,     // 아직 저장 요청을 하지 않은 상태
         SAVING,   // 저장 결과를 기다리는 상태
@@ -60,6 +61,7 @@ public class WalkRepository {
     private static final WalkRepository INSTANCE =
             new WalkRepository(SystemClock::elapsedRealtime, System::currentTimeMillis);
     private final Executor placeWorker = Executors.newSingleThreadExecutor();
+    private final Executor routeWorker = Executors.newSingleThreadExecutor();
     // 장소 목록은 이 작업 스레드에서 처음 사용한 뒤 앱 프로세스 동안 재사용한다.
     private WalkPlaceCatalog placeCatalog;
     // 서비스와 화면이 함께 관찰할 산책 상태
@@ -145,8 +147,8 @@ public class WalkRepository {
     private final MutableLiveData<List<JsonObject>> _savedRecords = new MutableLiveData<>();
 
     // 목록에서 선택한 산책 기록의 경로 조회 결과
-    // 현재 산책 중인 _route와 별도로 보관
-    private final MutableLiveData<JsonObject> _selectedRecordRoute = new MutableLiveData<>();
+    // 선택한 기록의 반려견 정보와 추정값
+    private final MutableLiveData<JsonObject> _selectedRecordDetails = new MutableLiveData<>();
 
     // 조회 실패를 화면에 전달하기 위한 메시지
     // 저장 상태와 조회 상태는 별도로 관리
@@ -195,8 +197,8 @@ public class WalkRepository {
     // ViewModel이 구간별 좌표의 변화를 관찰할 수 있도록 제공
     public LiveData<WalkRoute> getRoute() {return _route;}
 
-    // ViewModel에서 선택한 기록의 경로 조회 결과를 관찰하도록 제공
-    public LiveData<JsonObject> getSelectedRecordRoute() {return _selectedRecordRoute;}
+    // ViewModel에서 선택한 기록의 반려견 정보를 관찰하도록 제공
+    public LiveData<JsonObject> getSelectedRecordDetails() {return _selectedRecordDetails;}
 
     // ViewModel이 누적 이동 거리의 변화를 관찰할 수 있도록 제공
     public LiveData<Double> getDistanceMeters() {return _distanceMeters;}
@@ -349,31 +351,40 @@ public class WalkRepository {
         }
 
         _saveState.setValue(SaveState.SAVING);
-        try {
-            createWalkApi(context).saveWalkWithPetsV2(createWalkBody(record))
-                    .enqueue(new Callback<JsonPrimitive>() {
-                        @Override
-                        public void onResponse(Call<JsonPrimitive> call, Response<JsonPrimitive> response) {
-                            JsonPrimitive id = response.body();
-                            // 저장 응답의 ID가 완료 기록과 일치할 때만 성공으로 처리한다.
-                            if (response.isSuccessful() && id != null && id.isString()
-                                    && record.getId().equalsIgnoreCase(id.getAsString())) {
-                                changedWalkId.setValue(record.getId());
-                                _saveState.setValue(SaveState.SUCCESS);
-                                return;
-                            }
-                            if (response.errorBody() != null) response.errorBody().close();
-                            Log.w("WalkSave", "산책 저장 확인 실패. HTTP: " + response.code());
-                            _saveState.setValue(SaveState.ERROR);
-                        }
+        Context appContext = context.getApplicationContext();
+        Handler mainThread = new Handler(Looper.getMainLooper());
+        routeWorker.execute(() -> {
+            try {
+                AuthRepository auth = new AuthRepository(appContext);
+                UUID ownerId = auth.getLocalUserId();
+                if (ownerId == null) {
+                    mainThread.post(() -> _saveState.setValue(SaveState.ERROR));
+                    return;
+                }
 
-                        @Override
-                        public void onFailure(Call<JsonPrimitive> call, Throwable error) {
-                            _saveState.setValue(SaveState.ERROR);
-                        }
-                    });
-        } catch (IllegalStateException error) {
-            _saveState.setValue(SaveState.ERROR);
+                WalkRouteLocalStore store = new WalkRouteLocalStore(appContext.getNoBackupFilesDir());
+                WalkApi api = auth.createAuthenticatedService(WalkApi.class, ownerId);
+                boolean saved = saveWalk(store, ownerId, record, api);
+                mainThread.post(() -> {
+                    if (saved) changedWalkId.setValue(record.getId());
+                    _saveState.setValue(saved ? SaveState.SUCCESS : SaveState.ERROR);
+                });
+            } catch (IOException | JsonParseException | IllegalArgumentException | IllegalStateException error) {
+                mainThread.post(() -> _saveState.setValue(SaveState.ERROR));
+            }
+        });
+    }
+
+    static boolean saveWalk(WalkRouteLocalStore store, UUID ownerId, WalkRecord record, WalkApi api)
+            throws IOException {
+        // 로컬 저장에 실패하면 서버에는 이 산책 기록을 보내지 않는다.
+        store.save(ownerId, UUID.fromString(record.getId()), record.getRoute());
+        // 서버 응답이 유실된 경우에도 같은 ID로 다시 요청하고 로컬 경로를 유지한다.
+        Response<JsonPrimitive> response = api.saveWalkWithPetsV2(createWalkBody(record)).execute();
+        try (ResponseBody ignored = response.errorBody()) {
+            JsonPrimitive id = response.body();
+            return response.isSuccessful() && id != null && id.isString()
+                    && record.getId().equalsIgnoreCase(id.getAsString());
         }
     }
 
@@ -561,6 +572,8 @@ public class WalkRepository {
         return changedWalkId;
     }
 
+    enum DeleteResult { DELETED, LOCAL_CLEANUP_FAILED, SERVER_REJECTED, UNCONFIRMED }
+
     public void deleteWalkRecord(Context context, String recordId, Runnable onDeleted, Runnable onFailed) {
         if (recordId == null) {
             _recordsError.setValue("산책 기록 ID가 없습니다.");
@@ -569,13 +582,11 @@ public class WalkRepository {
         }
 
         String id = recordId.trim();
+        UUID walkId;
         try {
             // UUID의 축약 표기도 거부해 삭제 대상을 정확히 지정한다.
-            if (!UUID.fromString(id).toString().equalsIgnoreCase(id)) {
-                _recordsError.setValue("산책 기록 ID가 올바르지 않습니다.");
-                onFailed.run();
-                return;
-            }
+            walkId = UUID.fromString(id);
+            if (!walkId.toString().equalsIgnoreCase(id)) throw new IllegalArgumentException();
         } catch (IllegalArgumentException error) {
             _recordsError.setValue("산책 기록 ID가 올바르지 않습니다.");
             onFailed.run();
@@ -583,43 +594,78 @@ public class WalkRepository {
         }
 
         _recordsError.setValue(null);
-        try {
-            createWalkApi(context).deleteWalk("eq." + id).enqueue(new Callback<List<JsonObject>>() {
-                @Override
-                public void onResponse(Call<List<JsonObject>> call, Response<List<JsonObject>> response) {
-                    if (response.isSuccessful()) {
-                        List<JsonObject> rows = response.body();
-                        // 성공 응답이어도 삭제된 행이 없을 수 있다.
-                        JsonObject row = rows != null && rows.size() == 1 ? rows.get(0) : null;
-                        if (row != null && row.has("id") && row.get("id").isJsonPrimitive()
-                                && id.equalsIgnoreCase(row.get("id").getAsString())) {
-                            Log.d("WalkDelete", "선택한 산책 기록 한 건 삭제 확인");
-                            // 응답에서 선택한 기록의 삭제를 확인한 뒤에만 화면에 알린다.
-                            changedWalkId.setValue(id);
+        Context appContext = context.getApplicationContext();
+        Handler mainThread = new Handler(Looper.getMainLooper());
+        // 같은 저장소의 쓰기와 삭제를 순서대로 처리한다.
+        routeWorker.execute(() -> {
+            try {
+                AuthRepository auth = new AuthRepository(appContext);
+                UUID ownerId = auth.getLocalUserId();
+                if (ownerId == null) {
+                    postDeleteFailure(mainThread, "로그인 상태를 확인해 주세요.", onFailed);
+                    return;
+                }
+
+                WalkRouteLocalStore store = new WalkRouteLocalStore(appContext.getNoBackupFilesDir());
+                WalkApi api = auth.createAuthenticatedService(WalkApi.class, ownerId);
+                DeleteResult result = deleteWalk(store, ownerId, walkId, api);
+                switch (result) {
+                    case SERVER_REJECTED:
+                        postDeleteFailure(mainThread, "산책 기록 삭제 요청에 실패했습니다.", onFailed);
+                        break;
+                    case UNCONFIRMED:
+                        postDeleteFailure(mainThread, "산책 기록이 삭제됐는지 확인하지 못했습니다.", onFailed);
+                        break;
+                    case DELETED:
+                    case LOCAL_CLEANUP_FAILED:
+                        mainThread.post(() -> {
+                            changedWalkId.setValue(walkId.toString());
                             onDeleted.run();
-                        } else {
-                            _recordsError.setValue("산책 기록이 삭제됐는지 확인하지 못했습니다.");
-                            onFailed.run();
-                        }
-                        return;
-                    }
-
-                    if (response.errorBody() != null) {
-                        response.errorBody().close();
-                    }
-                    _recordsError.setValue("산책 기록 삭제 요청에 실패했습니다.");
-                    onFailed.run();
+                            if (result == DeleteResult.LOCAL_CLEANUP_FAILED) {
+                                _recordsError.setValue("산책 기록은 삭제됐지만 기기의 경로 파일을 지우지 못했습니다.");
+                            }
+                        });
+                        break;
                 }
+            } catch (AuthRepository.SignInRequiredException error) {
+                postDeleteFailure(mainThread, "로그인 상태를 확인해 주세요.", onFailed);
+            } catch (IOException | JsonParseException error) {
+                postDeleteFailure(mainThread, "연결 상태를 확인해 주세요.", onFailed);
+            } catch (IllegalArgumentException | IllegalStateException error) {
+                postDeleteFailure(mainThread, "서버 연결 설정을 확인해 주세요.", onFailed);
+            }
+        });
+    }
 
-                @Override
-                public void onFailure(Call<List<JsonObject>> call, Throwable error) {
-                    _recordsError.setValue("연결 상태를 확인해 주세요.");
-                    onFailed.run();
-                }
-            });
-        } catch (IllegalStateException error) {
-            _recordsError.setValue("서버 연결 설정을 확인해 주세요.");
+    private void postDeleteFailure(Handler mainThread, String message, Runnable onFailed) {
+        mainThread.post(() -> {
+            _recordsError.setValue(message);
             onFailed.run();
+        });
+    }
+
+    static DeleteResult deleteWalk(WalkRouteLocalStore store, UUID ownerId, UUID walkId, WalkApi api)
+            throws IOException {
+        Response<List<JsonObject>> response = api.deleteWalk("eq." + walkId).execute();
+        try (ResponseBody ignored = response.errorBody()) {
+            if (!response.isSuccessful()) return DeleteResult.SERVER_REJECTED;
+
+            List<JsonObject> rows = response.body();
+            JsonObject row = rows != null && rows.size() == 1 ? rows.get(0) : null;
+            JsonElement returnedId = row == null ? null : row.get("id");
+            if (returnedId == null || !returnedId.isJsonPrimitive()
+                    || !returnedId.getAsJsonPrimitive().isString()
+                    || !walkId.toString().equalsIgnoreCase(returnedId.getAsString())) {
+                return DeleteResult.UNCONFIRMED;
+            }
+        }
+
+        // 서버가 이번에 삭제한 ID를 반환한 경우에만 같은 계정의 파일을 지운다.
+        try {
+            store.delete(ownerId, walkId);
+            return DeleteResult.DELETED;
+        } catch (IOException | SecurityException error) {
+            return DeleteResult.LOCAL_CLEANUP_FAILED;
         }
     }
 
@@ -686,10 +732,28 @@ public class WalkRepository {
         return text.isEmpty() ? null : text;
     }
 
-    // 선택한 산책 기록 ID로 경로를 조회
-    public void loadWalkRoute(Context context, String recordId) {
-        // 이전에 선택한 기록의 경로와 오류를 초기화
-        _selectedRecordRoute.setValue(null);
+    void loadLocalWalkRoute(Context context, String recordId, Consumer<WalkRoute> onResult) {
+        Context appContext = context.getApplicationContext();
+        Handler mainThread = new Handler(Looper.getMainLooper());
+        routeWorker.execute(() -> {
+            WalkRoute route;
+            try {
+                UUID walkId = UUID.fromString(recordId);
+                UUID ownerId = new AuthRepository(appContext).getLocalUserId();
+                route = ownerId != null && walkId.toString().equalsIgnoreCase(recordId)
+                        ? new WalkRouteLocalStore(appContext.getNoBackupFilesDir()).load(ownerId, walkId)
+                        : WalkRoute.empty();
+            } catch (IOException | IllegalArgumentException error) {
+                mainThread.post(() -> onResult.accept(null));
+                return;
+            }
+            mainThread.post(() -> onResult.accept(route));
+        });
+    }
+
+    // 선택한 기록의 반려견 이름과 추정값을 서버에서 조회한다.
+    public void loadWalkDetails(Context context, String recordId) {
+        _selectedRecordDetails.setValue(null);
         _recordsError.setValue(null);
 
         if (recordId == null || recordId.trim().isEmpty()) {
@@ -702,7 +766,7 @@ public class WalkRepository {
             WalkApi api = createWalkApi(context);
 
             // 반려견 ID가 아니라 산책 기록의 ID로 조회
-            api.getWalkRoute("eq." + recordId).enqueue(
+            api.getWalkDetails("eq." + recordId).enqueue(
                     new Callback<List<JsonObject>>() {
                         @Override
                         public void onResponse(
@@ -717,7 +781,7 @@ public class WalkRepository {
                                 }
 
                                 _recordsError.setValue(
-                                        "산책 경로를 불러오지 못했습니다.");
+                                        "산책 기록을 불러오지 못했습니다.");
                                 return;
                             }
 
@@ -738,8 +802,7 @@ public class WalkRepository {
                                 return;
                             }
 
-                            // 경로와 참여 반려견 정보가 담긴 상세 응답을 보관
-                            _selectedRecordRoute.setValue(result);
+                            _selectedRecordDetails.setValue(result);
                         }
 
                         @Override
@@ -747,7 +810,7 @@ public class WalkRepository {
                                 Call<List<JsonObject>> call,
                                 Throwable error) {
 
-                            _recordsError.setValue("경로 조회 중 연결 또는 인증 오류가 발생했습니다.");
+                            _recordsError.setValue("산책 기록 조회 중 연결 또는 인증 오류가 발생했습니다.");
                         }
                     });
         } catch (IllegalStateException error) {
@@ -769,7 +832,7 @@ public class WalkRepository {
 
     // 완료 기록을 DB에 전송할 JSON으로 변환
     // 지금은 시작·종료 시각부터 구성
-    private RequestBody createWalkBody(WalkRecord record) {
+    private static RequestBody createWalkBody(WalkRecord record) {
         JsonObject body = new JsonObject();
 
         // DB 기본값 유무에 의존하지 않고 기록 ID를 전달
@@ -802,8 +865,8 @@ public class WalkRepository {
         // 산책 종료 시 확정한 이동 거리를 미터 단위로 DB에 저장
         body.addProperty("p_distance_m", record.getDistanceMeters());
 
-        // 기존 route 배열에 좌표별 구간 번호를 함께 저장한다.
-        body.add("p_route", record.getRoute().toJson());
+        // 기존 RPC 인자는 유지하고, 좌표와 구간 번호는 휴대폰에만 저장한다.
+        body.add("p_route", new JsonArray());
 
         // JSON을 그대로 보내 계산값이 없는 필드의 null도 유지한다.
         return RequestBody.create(body.toString(), MediaType.get("application/json"));

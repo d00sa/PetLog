@@ -70,7 +70,6 @@ import com.naver.maps.map.MapView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.text.DateFormat;
@@ -1120,8 +1119,7 @@ public class WalkFragment extends Fragment {
 
         String recordId = record.get("id").getAsString();
 
-        // ViewModel을 통해 해당 기록의 경로 조회 요청
-        _viewModel.loadWalkRoute(requireContext(), recordId);
+        _viewModel.loadWalkDetails(requireContext(), recordId);
 
         // 지도 영역이 포함된 기록 요약창 XML을 실제 View로 생성
         View recordView = getLayoutInflater().inflate(
@@ -1175,58 +1173,35 @@ public class WalkFragment extends Fragment {
         };
     }
 
-    // 지도 준비 순서와 기록 ID를 확인하고 과거 경로를 관찰
-    private Observer<JsonObject> observeRecordRoute(String recordId, String petId, View recordView,
-                                                    MapView recordMapView, boolean[] mapDestroyed) {
-        // 지도 초기화가 완료되면 실행
-        recordMapView.getMapAsync(map -> {
-            // 지도가 준비되는 동안 창이 닫혔다면 처리하지 않음
-            if (mapDestroyed[0]) {
+    private void bindLocalRecordMap(String recordId, View recordView, MapView mapView,
+                                    boolean[] mapDestroyed) {
+        TextView status = recordView.findViewById(R.id.walk_record_route_status);
+        _viewModel.loadLocalWalkRoute(requireContext(), recordId, route -> {
+            if (mapDestroyed[0]) return;
+            if (route == null || route.segments().isEmpty()) {
+                status.setText(route == null ? R.string.walk_record_route_unreadable
+                        : R.string.walk_record_route_missing);
                 return;
             }
 
-            // 과거 기록용 지도이므로 현재 위치를 따라가지 않음
-            map.setLocationTrackingMode(LocationTrackingMode.None);
-
-            // 현재 위치로 이동하는 버튼도 숨김
-            map.getUiSettings().setLocationButtonEnabled(false);
-        });
-
-        List<PolylineOverlay> lines = new ArrayList<>();
-        // 이 요약창에서 선택한 기록의 경로만 처리
-        Observer<JsonObject> routeObserver = result -> {
-            if (result == null || mapDestroyed[0]) {
-                return;
-            }
-
-            // 다른 기록의 늦은 조회 결과가 이 지도에 표시되지 않도록 확인
-            if (!recordId.equals(result.get("id").getAsString())) {
-                return;
-            }
-
-            bindRecordPets(recordView, _viewModel.getRecordPets(result, petId));
-
-            if (!result.has("route") || !result.get("route").isJsonArray()) return;
-
-            // 경로가 먼저 도착해도 지도 준비가 끝난 뒤 그리도록 요청
-            recordMapView.getMapAsync(map -> {
-                // 기다리는 동안 창이 닫혔다면 그리지 않음
-                if (mapDestroyed[0]) {
-                    return;
-                }
-
-                drawRecordRoute(map, WalkRoute.fromJson(result.getAsJsonArray("route")), lines);
+            mapView.setVisibility(View.VISIBLE);
+            mapView.getMapAsync(map -> {
+                if (mapDestroyed[0]) return;
+                map.setLocationTrackingMode(LocationTrackingMode.None);
+                map.getUiSettings().setLocationButtonEnabled(false);
+                drawRecordRoute(map, route, new ArrayList<>());
+                status.setVisibility(View.GONE);
             });
+        });
+    }
+
+    private Observer<JsonObject> observeRecordDetails(String recordId, String petId, View recordView) {
+        Observer<JsonObject> detailsObserver = result -> {
+            if (result == null || !recordId.equals(result.get("id").getAsString())) return;
+            bindRecordPets(recordView, _viewModel.getRecordPets(result, petId));
         };
-
-        // 이미 조회 결과가 도착했다면 보관된 결과도 전달받음
-        _viewModel.getSelectedRecordRoute().observe(
-                getViewLifecycleOwner(),
-                routeObserver
-        );
-
-
-        return routeObserver;
+        _viewModel.getSelectedRecordDetails().observe(getViewLifecycleOwner(), detailsObserver);
+        return detailsObserver;
     }
 
     private void bindRecordPets(View recordView, List<WalkRepository.RecordPet> pets) {
@@ -1328,10 +1303,9 @@ public class WalkFragment extends Fragment {
             FrameLayout mapContainer,
             Lifecycle mapLifecycle,
             DefaultLifecycleObserver mapLifecycleObserver,
-            Observer<JsonObject> routeObserver,
+            Observer<JsonObject> detailsObserver,
             boolean[] mapDestroyed) {
-        // 닫힌 요약창이 이후 경로 조회 결과를 계속 받지 않도록 해제
-        _viewModel.getSelectedRecordRoute().removeObserver(routeObserver);
+        _viewModel.getSelectedRecordDetails().removeObserver(detailsObserver);
         releaseDialogMap(recordMapView, mapContainer, mapLifecycle, mapLifecycleObserver, mapDestroyed);
     }
 
@@ -1371,6 +1345,7 @@ public class WalkFragment extends Fragment {
         // 지도 내부 자원을 초기화
         // 매번 새로 만드는 지도이므로 복원할 상태 없이 null 전달
         recordMapView.onCreate(null);
+        recordMapView.setVisibility(View.INVISIBLE);
 
         // 창이 닫힌 뒤에도 같은 생명주기 객체로 관찰자를 해제하도록 보관
         Lifecycle mapLifecycle = getViewLifecycleOwner().getLifecycle();
@@ -1388,14 +1363,15 @@ public class WalkFragment extends Fragment {
         // 지도 영역을 가득 채우도록 추가
         mapContainer.addView(
                 recordMapView,
+                0,
                 new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT
                 )
         );
 
-        Observer<JsonObject> routeObserver =
-                observeRecordRoute(recordId, petId, recordView, recordMapView, mapDestroyed);
+        Observer<JsonObject> detailsObserver = observeRecordDetails(recordId, petId, recordView);
+        bindLocalRecordMap(recordId, recordView, recordMapView, mapDestroyed);
 
         com.google.android.material.bottomsheet.BottomSheetDialog recordDialog =
                 new com.google.android.material.bottomsheet.BottomSheetDialog(requireContext());
@@ -1416,7 +1392,7 @@ public class WalkFragment extends Fragment {
         // 닫기 버튼·뒤로 가기·바깥 터치 등으로 창이 닫히면 실행
         recordDialog.setOnDismissListener(dialog -> releaseRecordMap(
                 recordMapView, mapContainer, mapLifecycle,
-                mapLifecycleObserver, routeObserver, mapDestroyed));
+                mapLifecycleObserver, detailsObserver, mapDestroyed));
         recordDialog.show();
     }
 
@@ -1575,22 +1551,6 @@ public class WalkFragment extends Fragment {
             Log.d("WalkLoad",
                     "Fragment가 받은 산책 기록 수: " + records.size());
         });
-
-        // 선택한 기록의 경로 조회 결과가 도착하면 실행
-        _viewModel.getSelectedRecordRoute().observe(
-                getViewLifecycleOwner(),
-                result -> {
-                    // 새 조회 시작 시 초기화된 값은 처리하지 않음
-                    if (result == null)
-                        return;
-
-                    // Repository에서 배열 여부를 검사한 경로의 좌표 수 확인
-                    JsonElement route = result.get("route");
-                    int pointCount = route != null && route.isJsonArray() ? route.getAsJsonArray().size() : 0;
-
-                    Log.d("WalkRoute", "조회된 경로 좌표 수: " + pointCount);
-                }
-        );
 
         // 조회 실패 메시지를 전달받으면 사용자에게 안내
         _viewModel.getRecordsError().observe(getViewLifecycleOwner(), message -> {

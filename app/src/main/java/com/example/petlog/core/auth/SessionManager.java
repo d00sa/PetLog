@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.ProviderException;
+import java.util.UUID;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -151,11 +152,27 @@ public final class SessionManager {
 
         /** Reads display metadata from the access token already stored for this session. */
         public String getEmail() {
+            JSONObject claims = readClaims();
+            return claims == null ? null : claims.optString("email", null);
+        }
+
+        /** Identifies the local account. Server authorization still uses the verified token. */
+        public UUID getUserId() {
+            JSONObject claims = readClaims();
+            if (claims == null) return null;
+            try {
+                return UUID.fromString(claims.getString("sub"));
+            } catch (JSONException | IllegalArgumentException error) {
+                return null;
+            }
+        }
+
+        private JSONObject readClaims() {
             String[] parts = accessToken.split("\\.");
             if (parts.length != 3) return null;
             try {
                 byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP);
-                return new JSONObject(new String(payload, StandardCharsets.UTF_8)).optString("email", null);
+                return new JSONObject(new String(payload, StandardCharsets.UTF_8));
             } catch (JSONException | IllegalArgumentException error) {
                 return null;
             }

@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.ProviderException;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -81,10 +82,25 @@ public final class AuthRepository {
         return ApiClient.createAuthenticatedService(serviceClass, this::requireAccessToken);
     }
 
+    public UUID getLocalUserId() {
+        Session session = sessions.read();
+        return session == null ? null : session.getUserId();
+    }
+
+    /** 기기에 저장한 사용자와 서버 요청을 보내는 사용자를 일치시킵니다. */
+    public <T> T createAuthenticatedService(Class<T> serviceClass, UUID userId) {
+        return ApiClient.createAuthenticatedService(serviceClass, () -> requireAccessToken(userId));
+    }
+
     private String requireAccessToken() throws IOException {
+        return requireAccessToken(null);
+    }
+
+    private String requireAccessToken(UUID expectedUser) throws IOException {
         // OkHttp 요청 스레드에서 최신 세션을 읽어, 먼저 끝난 요청이 갱신한 토큰을 재사용합니다.
         synchronized (SESSION_LOCK) {
             Session session = sessions.read();
+            requireSameUser(session, expectedUser);
             if (!isCurrent(session)) {
                 Result result = refreshSession(session);
                 if (result == Result.SIGN_IN_REQUIRED) {
@@ -97,8 +113,16 @@ public final class AuthRepository {
                 if (!isCurrent(session)) {
                     throw new IOException("The refreshed Supabase session is unavailable.");
                 }
+                requireSameUser(session, expectedUser);
             }
             return session.getAccessToken();
+        }
+    }
+
+    private static void requireSameUser(Session session, UUID expectedUser)
+            throws SignInRequiredException {
+        if (expectedUser != null && (session == null || !expectedUser.equals(session.getUserId()))) {
+            throw new SignInRequiredException();
         }
     }
 

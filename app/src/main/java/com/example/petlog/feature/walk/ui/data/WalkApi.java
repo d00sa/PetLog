@@ -53,11 +53,11 @@ public interface WalkApi {
             + "&order=started_at.desc,id.desc&limit=20")
     Call<List<JsonObject>> getWalksByOwner(@Query("owner_id") String ownerFilter);
 
-    // 산책 경로와 참여 반려견의 이름·추정값을 같은 응답에서 조회한다.
-    @GET("rest/v1/walks?select=id,route,"
+    // 상세 화면에서 표시할 참여 반려견의 이름·추정값만 조회한다.
+    @GET("rest/v1/walks?select=id,"
             + "walk_pets!walk_pets_walk_id_fkey(pet_id,est_steps,est_kcal,pet:pets!walk_pets_pet_id_fkey(name))"
             + "&limit=1")
-    Call<List<JsonObject>> getWalkRoute(
+    Call<List<JsonObject>> getWalkDetails(
             // "eq.산책기록UUID" 형식으로 전달
             @Query("id") String recordFilter
     );
